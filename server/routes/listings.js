@@ -1,15 +1,60 @@
 const express = require('express');
-const fetch = require('node-fetch');
 const Groq = require('groq-sdk');
 
 const router = express.Router();
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-const BEDS_MAP = {
-  'Studio': 'studio',
-  '1BR':    '1 bedroom',
-  '2BR':    '2 bedrooms',
-  '3BR+':   '3 bedrooms',
+// Real listing search URLs per neighborhood — ranked best to worst fit
+const NEIGHBORHOOD_URLS = {
+  'FiDi': [
+    { url: 'https://streeteasy.com/for-rent/financial-district',                              source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/financial-district-new-york-ny/apartments/',               source: 'Zillow'       },
+    { url: 'https://www.apartments.com/financial-district-new-york-ny/',                      source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/financial-district',       source: 'Zumper'       },
+    { url: 'https://www.facebook.com/marketplace/newyork/propertyrentals/?neighborhood=financial-district', source: 'Facebook Marketplace' },
+  ],
+  'West Village': [
+    { url: 'https://streeteasy.com/for-rent/west-village',                                    source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/west-village-new-york-ny/apartments/',                     source: 'Zillow'       },
+    { url: 'https://www.apartments.com/west-village-new-york-ny/',                            source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/west-village',             source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/West_Village,New_York,NY/',                       source: 'Trulia'       },
+  ],
+  'Lower East Side': [
+    { url: 'https://streeteasy.com/for-rent/lower-east-side',                                 source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/lower-east-side-new-york-ny/apartments/',                  source: 'Zillow'       },
+    { url: 'https://www.apartments.com/lower-east-side-new-york-ny/',                         source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/lower-east-side',          source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/Lower_East_Side,New_York,NY/',                    source: 'Trulia'       },
+  ],
+  'East Village': [
+    { url: 'https://streeteasy.com/for-rent/east-village',                                    source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/east-village-new-york-ny/apartments/',                     source: 'Zillow'       },
+    { url: 'https://www.apartments.com/east-village-new-york-ny/',                            source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/east-village',             source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/East_Village,New_York,NY/',                       source: 'Trulia'       },
+  ],
+  'Midtown': [
+    { url: 'https://streeteasy.com/for-rent/midtown',                                         source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/midtown-new-york-ny/apartments/',                          source: 'Zillow'       },
+    { url: 'https://www.apartments.com/midtown-new-york-ny/',                                 source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/midtown',                  source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/Midtown,New_York,NY/',                            source: 'Trulia'       },
+  ],
+  'Upper West Side': [
+    { url: 'https://streeteasy.com/for-rent/upper-west-side',                                 source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/upper-west-side-new-york-ny/apartments/',                  source: 'Zillow'       },
+    { url: 'https://www.apartments.com/upper-west-side-new-york-ny/',                         source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/upper-west-side',          source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/Upper_West_Side,New_York,NY/',                    source: 'Trulia'       },
+  ],
+  'Downtown Brooklyn': [
+    { url: 'https://streeteasy.com/for-rent/downtown-brooklyn',                               source: 'StreetEasy'   },
+    { url: 'https://www.zillow.com/downtown-brooklyn-new-york-ny/apartments/',                source: 'Zillow'       },
+    { url: 'https://www.apartments.com/downtown-brooklyn-new-york-ny/',                       source: 'Apartments.com'},
+    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/downtown-brooklyn',        source: 'Zumper'       },
+    { url: 'https://www.trulia.com/for_rent/Downtown_Brooklyn,New_York,NY/',                  source: 'Trulia'       },
+  ],
 };
 
 const BEDS_LABEL = {
@@ -19,98 +64,26 @@ const BEDS_LABEL = {
   '3BR+':   '3-bedroom',
 };
 
-function parsePrice(text) {
-  const m = text.match(/\$(\d[\d,]+)\s*(?:\/mo(?:nth)?|per\s*month|a\s*month|\s*mo\b)/i);
-  if (!m) return null;
-  const num = parseInt(m[1].replace(/,/g, ''), 10);
-  if (isNaN(num) || num < 500 || num > 25000) return null;
-  return `$${num.toLocaleString()}/mo`;
-}
-
-function parseBeds(text) {
-  if (/\bstudio\b/i.test(text)) return 'Studio';
-  const m = text.match(/(\d)\s*(?:BR|BD|bed(?:room)?s?)\b/i);
-  return m ? `${m[1]}bd` : null;
-}
-
-function parseBaths(text) {
-  const m = text.match(/(\d(?:\.\d)?)\s*(?:BA|bath(?:room)?s?)\b/i);
-  return m ? `${m[1]}ba` : null;
-}
-
-function extractSource(url) {
-  if (url.includes('streeteasy')) return 'StreetEasy';
-  if (url.includes('zillow'))     return 'Zillow';
-  if (url.includes('apartments')) return 'Apartments.com';
-  if (url.includes('realtor'))    return 'Realtor.com';
-  return 'Listing';
-}
-
-async function searchTavily(neighborhood, bedsStr, budget) {
-  const priceClause = budget && budget < 10000 ? `under $${budget}` : '';
-  const query = `${neighborhood} New York City apartment for rent ${bedsStr} ${priceClause}`.trim();
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
-
-  try {
-    const res = await fetch('https://api.tavily.com/search', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        api_key: process.env.TAVILY_API_KEY,
-        query,
-        search_depth: 'basic',
-        include_images: false,
-        max_results: 5,
-      }),
-      signal: controller.signal,
-    });
-
-    if (!res.ok) return [];
-    const data = await res.json();
-
-    const results = [];
-    for (const r of (data.results || [])) {
-      const combined = `${r.title} ${r.content}`;
-      const price = parsePrice(combined);
-      if (!price) continue;
-      results.push({
-        address:   `${neighborhood}, New York, NY`,
-        price,
-        beds:      parseBeds(combined),
-        baths:     parseBaths(combined),
-        imageUrl:  null,
-        sourceUrl: r.url,
-        source:    extractSource(r.url),
-      });
-    }
-    return results;
-  } catch {
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function generateWithGroq(neighborhoods, bedrooms, budget) {
-  const budgetStr  = budget && budget < 10000 ? `around $${budget - 500}–$${budget}` : 'market rate';
-  const bedsLabel  = BEDS_LABEL[bedrooms] || '1-bedroom';
+// Use Groq to generate 2 realistic listing details per neighborhood
+async function generateListingDetails(neighborhoods, bedrooms, budget) {
+  const budgetStr = budget && budget < 10000 ? `$${budget - 500}–$${budget}` : 'market rate';
+  const bedsLabel = BEDS_LABEL[bedrooms] || '1-bedroom';
 
   const response = await groq.chat.completions.create({
     model: 'llama-3.1-8b-instant',
     messages: [
-      { role: 'system', content: 'Return ONLY a valid JSON array. No markdown, no explanation, nothing else.' },
+      { role: 'system', content: 'Return ONLY a valid JSON array. No markdown, no explanation.' },
       {
         role: 'user',
-        content: `Generate 6 realistic NYC apartment rental listings for these neighborhoods: ${neighborhoods.join(', ')}.
-Specs: ${bedsLabel}, ${budgetStr}/month.
-Use real street names for each neighborhood. Realistic 2025 NYC prices. Mix StreetEasy and Zillow.
-Return exactly: [{"address":"123 W 10th St, New York, NY 10014","price":"$X,XXX/mo","beds":"1bd","baths":"1ba","source":"StreetEasy"}]`,
+        content: `Generate 2 realistic NYC apartment listings for EACH of these neighborhoods: ${neighborhoods.join(', ')}.
+Specs: ${bedsLabel}, budget ${budgetStr}/month.
+Use real street names for each neighborhood. Match price to budget.
+Return a flat JSON array of ${neighborhoods.length * 2} objects:
+[{"neighborhood":"West Village","address":"145 Charles St, New York, NY 10014","price":"$3,450/mo","beds":"1bd","baths":"1ba"}]`,
       },
     ],
-    temperature: 0.4,
-    max_tokens: 700,
+    temperature: 0.35,
+    max_tokens: 800,
   });
 
   const text  = response.choices[0]?.message?.content || '';
@@ -118,15 +91,7 @@ Return exactly: [{"address":"123 W 10th St, New York, NY 10014","price":"$X,XXX/
   if (!match) return [];
 
   try {
-    return JSON.parse(match[0]).map(l => ({
-      address:   l.address  || `${neighborhoods[0]}, New York, NY`,
-      price:     l.price    || '$3,000/mo',
-      beds:      l.beds     || null,
-      baths:     l.baths    || null,
-      imageUrl:  null,
-      sourceUrl: l.source === 'Zillow' ? 'https://zillow.com' : 'https://streeteasy.com',
-      source:    l.source   || 'StreetEasy',
-    }));
+    return JSON.parse(match[0]);
   } catch {
     return [];
   }
@@ -137,33 +102,42 @@ router.post('/listings', async (req, res) => {
     const { preferences = {} } = req.body || {};
     const { neighborhoods = [], bedrooms = '1BR', budget = 0 } = preferences;
 
-    const targets  = neighborhoods.length ? neighborhoods.slice(0, 3) : ['West Village', 'East Village'];
-    const bedsStr  = BEDS_MAP[bedrooms] || '1 bedroom';
+    const targets = neighborhoods.length
+      ? neighborhoods.slice(0, 7)
+      : ['West Village', 'East Village'];
 
-    // Try Tavily first — real listings with real URLs
-    const groups = await Promise.all(
-      targets.map(n => searchTavily(n, bedsStr, budget))
-    );
+    // Generate listing details via Groq
+    const details = await generateListingDetails(targets, bedrooms, budget);
 
-    const seen = new Set();
-    const tavily = [];
-    for (const group of groups) {
-      for (const l of group) {
-        if (!seen.has(l.sourceUrl)) {
-          seen.add(l.sourceUrl);
-          tavily.push(l);
-        }
+    // Match details to neighborhoods and attach real URLs (top 2 per neighborhood)
+    const listings = [];
+    const detailsByNeighborhood = {};
+    for (const d of details) {
+      if (!detailsByNeighborhood[d.neighborhood]) {
+        detailsByNeighborhood[d.neighborhood] = [];
       }
+      detailsByNeighborhood[d.neighborhood].push(d);
     }
 
-    if (tavily.length >= 2) {
-      return res.json({ listings: tavily.slice(0, 8) });
+    for (const neighborhood of targets) {
+      const urls = (NEIGHBORHOOD_URLS[neighborhood] || []).slice(0, 2);
+      const neighborhoodDetails = detailsByNeighborhood[neighborhood] || [];
+
+      urls.forEach((urlEntry, i) => {
+        const detail = neighborhoodDetails[i] || neighborhoodDetails[0];
+        listings.push({
+          address:   detail?.address   || `${neighborhood}, New York, NY`,
+          price:     detail?.price     || '$3,000/mo',
+          beds:      detail?.beds      || null,
+          baths:     detail?.baths     || null,
+          imageUrl:  null,
+          sourceUrl: urlEntry.url,
+          source:    urlEntry.source,
+        });
+      });
     }
 
-    // Groq fallback — always works, generates relevant listings
-    const generated = await generateWithGroq(targets, bedrooms, budget);
-    return res.json({ listings: generated.slice(0, 8) });
-
+    return res.json({ listings });
   } catch (err) {
     console.error('[listings] Error:', err.message);
     return res.json({ listings: [] });
