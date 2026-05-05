@@ -98,7 +98,7 @@ function MustHaveIndicator({ item, scoreData, loading }) {
   );
 }
 
-function ListingCard({ listing, scoreData, scoreLoading, selectedMustHaves }) {
+function ListingCard({ listing, scoreData, scoreLoading, selectedMustHaves, onScoreClick }) {
   const score = scoreData?.score;
   const badgeStyle = scoreBadgeStyle(score);
   const activeMustHaves = MUST_HAVES.filter(m => selectedMustHaves.includes(m.id));
@@ -145,11 +145,14 @@ function ListingCard({ listing, scoreData, scoreLoading, selectedMustHaves }) {
       )}
 
       <div style={s.listingFooter}>
-        <a href={listing.sourceUrl} target="_blank" rel="noreferrer" style={s.viewBtn}>
-          View listing ↗
-        </a>
+        <span style={{ ...s.viewBtn, opacity: 0.45, cursor: 'default' }}>
+          {listing.source}
+        </span>
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '5px' }}>
-          <div style={{ ...s.scoreBadge, ...badgeStyle, minWidth: '90px', textAlign: 'center' }}>
+          <button
+            onClick={() => onScoreClick(listing.address)}
+            style={{ ...s.scoreBadge, ...badgeStyle, minWidth: '90px', textAlign: 'center', cursor: 'pointer', border: badgeStyle.border || '1.5px solid transparent', fontFamily: 'inherit' }}
+          >
             {scoreLoading ? (
               <span style={{ opacity: 0.5 }}>Scoring…</span>
             ) : score != null ? (
@@ -157,7 +160,7 @@ function ListingCard({ listing, scoreData, scoreLoading, selectedMustHaves }) {
             ) : (
               <span style={{ opacity: 0.5 }}>Scoring…</span>
             )}
-          </div>
+          </button>
           <a href="https://vryfid.com" target="_blank" rel="noreferrer" style={s.vryfidLink}>
             Powered by VryfID ↗
           </a>
@@ -167,7 +170,7 @@ function ListingCard({ listing, scoreData, scoreLoading, selectedMustHaves }) {
   );
 }
 
-export default function FindMyPlace() {
+export default function FindMyPlace({ onScoreClick }) {
   const [form, setForm] = useState({
     neighborhoods: [],
     bedrooms: '',
@@ -324,6 +327,7 @@ export default function FindMyPlace() {
               scoreData={scores[listing.address]}
               scoreLoading={!!scoreLoading[listing.address]}
               selectedMustHaves={form.mustHaves}
+              onScoreClick={onScoreClick}
             />
           ))}
         </div>

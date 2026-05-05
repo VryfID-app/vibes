@@ -284,7 +284,7 @@ export default function App() {
         </div>
 
         {/* Find My Place mode */}
-        {activeTab === 'find' && <FindMyPlace />}
+        {activeTab === 'find' && <FindMyPlace onScoreClick={(addr) => { setActiveTab('score'); handleSearch(addr); }} />}
 
         {/* Score an Address mode */}
         {activeTab === 'score' && <>
