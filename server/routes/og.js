@@ -1,8 +1,6 @@
 const express = require('express');
 const satori = require('satori').default;
-const { Resvg } = require('@resvg/resvg-js');
-const { readFileSync } = require('fs');
-const { join } = require('path');
+const sharp = require('sharp');
 
 const router = express.Router();
 
@@ -197,8 +195,7 @@ router.get('/og-image', async (req, res) => {
       ],
     });
 
-    const resvg = new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } });
-    const png = resvg.render().asPng();
+    const png = await sharp(Buffer.from(svg)).resize(1200).png().toBuffer();
 
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=86400');
