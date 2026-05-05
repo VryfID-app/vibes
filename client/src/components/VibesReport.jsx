@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { GraduationCap, Shield, ShoppingCart, CircleParking, Wine, Train, Car, Sparkles } from 'lucide-react';
-import VibeScore from './VibeScore';
+import { VibesShareSection } from './VibesShareSection';
 import CategoryCard from './CategoryCard';
 import ShareButton from './ShareButton';
 import GroceryList from './GroceryList';
@@ -191,7 +191,17 @@ export default function VibesReport({ report, summaryText, streaming, reportId, 
 
       {isLegendary && <LegendaryBanner />}
 
-      {report ? <VibeScore score={report.vibeScore} isLegendary={isLegendary} /> : (
+      {report ? (
+        <VibesShareSection
+          score={report.vibeScore}
+          address={address}
+          city={report.city}
+          percentile={report.vibeScore}
+          safety={cats.crime?.rating}
+          quiet={cats.traffic?.rating}
+          charm={cats.nightlife?.rating}
+        />
+      ) : (
         <div style={styles.scorePlaceholder} className="skeleton" />
       )}
 

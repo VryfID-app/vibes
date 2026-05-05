@@ -6,6 +6,7 @@ const rateLimit = require('express-rate-limit');
 const vibesRouter = require('./routes/vibes');
 const rentalRouter = require('./routes/rental');
 const listingsRouter = require('./routes/listings');
+const ogRouter = require('./routes/og');
 
 // Fail fast if required env vars are missing
 const REQUIRED = ['GROQ_API_KEY', 'TAVILY_API_KEY'];
@@ -60,6 +61,7 @@ app.use('/api/vibes', vibeLimiter);
 app.use('/api', vibesRouter);
 app.use('/api', rentalRouter);
 app.use('/api', listingsRouter);
+app.use('/api', ogRouter);
 app.get(['/health', '/api/health'], (_, res) => res.json({ ok: true }));
 
 if (require.main === module) {

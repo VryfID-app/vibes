@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { encodeSharePayload } from '../utils/sharePayload';
 
 // Real brand SVG logos
 const WhatsAppLogo = () => (
@@ -66,11 +65,18 @@ const CopyLinkIcon = ({ copied }) => (
 export default function ShareModal({ reportId, address, report, onClose }) {
   const [copiedLink, setCopiedLink] = useState(false);
 
-  const params = new URLSearchParams();
-  if (reportId) params.set('id', reportId);
-  params.set('r', encodeSharePayload({ id: reportId, address, report }));
-  const shareUrl = `${window.location.origin}?${params.toString()}`;
-  const shareText = `Check out the vibe report for ${address} 🏙️`;
+  // Build a clean share URL with OG meta tags for rich previews
+  const cats = report?.categories || {};
+  const shareParams = new URLSearchParams();
+  shareParams.set('score', report?.vibeScore || 0);
+  shareParams.set('address', address);
+  if (report?.city) shareParams.set('city', report.city);
+  if (cats.crime?.rating !== undefined) shareParams.set('safety', cats.crime.rating);
+  if (cats.traffic?.rating !== undefined) shareParams.set('quiet', cats.traffic.rating);
+  if (cats.nightlife?.rating !== undefined) shareParams.set('charm', cats.nightlife.rating);
+  if (reportId) shareParams.set('id', reportId);
+  const shareUrl = `${window.location.origin}/api/share?${shareParams.toString()}`;
+  const shareText = `My block scored ${report?.vibeScore || 0}/100 on Vibes. What's yours? 🏙️`;
   const enc = encodeURIComponent;
 
   const options = [
