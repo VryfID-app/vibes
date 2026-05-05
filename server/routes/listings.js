@@ -1,176 +1,119 @@
 const express = require('express');
 const Groq = require('groq-sdk');
+const { searchListings } = require('../services/serper');
 
 const router = express.Router();
 const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
 
-const NEIGHBORHOOD_URLS = {
-  // ── Manhattan ──────────────────────────────────────────────────────────
-  'FiDi': [
-    { url: 'https://streeteasy.com/for-rent/financial-district',                             source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/financial-district-new-york-ny/apartments/',              source: 'Zillow'        },
-    { url: 'https://www.apartments.com/financial-district-new-york-ny/',                     source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/financial-district',      source: 'Zumper'        },
-  ],
-  'West Village': [
-    { url: 'https://streeteasy.com/for-rent/west-village',                                   source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/west-village-new-york-ny/apartments/',                    source: 'Zillow'        },
-    { url: 'https://www.apartments.com/west-village-new-york-ny/',                           source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/west-village',            source: 'Zumper'        },
-  ],
-  'East Village': [
-    { url: 'https://streeteasy.com/for-rent/east-village',                                   source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/east-village-new-york-ny/apartments/',                    source: 'Zillow'        },
-    { url: 'https://www.apartments.com/east-village-new-york-ny/',                           source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/east-village',            source: 'Zumper'        },
-  ],
-  'Lower East Side': [
-    { url: 'https://streeteasy.com/for-rent/lower-east-side',                                source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/lower-east-side-new-york-ny/apartments/',                 source: 'Zillow'        },
-    { url: 'https://www.apartments.com/lower-east-side-new-york-ny/',                        source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/lower-east-side',         source: 'Zumper'        },
-  ],
-  'SoHo': [
-    { url: 'https://streeteasy.com/for-rent/soho',                                           source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/soho-new-york-ny/apartments/',                            source: 'Zillow'        },
-    { url: 'https://www.apartments.com/soho-new-york-ny/',                                   source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/soho',                    source: 'Zumper'        },
-  ],
-  'Tribeca': [
-    { url: 'https://streeteasy.com/for-rent/tribeca',                                        source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/tribeca-new-york-ny/apartments/',                         source: 'Zillow'        },
-    { url: 'https://www.apartments.com/tribeca-new-york-ny/',                                source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/tribeca',                 source: 'Zumper'        },
-  ],
-  'Chelsea': [
-    { url: 'https://streeteasy.com/for-rent/chelsea',                                        source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/chelsea-new-york-ny/apartments/',                         source: 'Zillow'        },
-    { url: 'https://www.apartments.com/chelsea-new-york-ny/',                                source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/chelsea',                 source: 'Zumper'        },
-  ],
-  'Midtown': [
-    { url: 'https://streeteasy.com/for-rent/midtown',                                        source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/midtown-new-york-ny/apartments/',                         source: 'Zillow'        },
-    { url: 'https://www.apartments.com/midtown-new-york-ny/',                                source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/midtown',                 source: 'Zumper'        },
-  ],
-  'Murray Hill': [
-    { url: 'https://streeteasy.com/for-rent/murray-hill',                                    source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/murray-hill-new-york-ny/apartments/',                     source: 'Zillow'        },
-    { url: 'https://www.apartments.com/murray-hill-new-york-ny/',                            source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/murray-hill',             source: 'Zumper'        },
-  ],
-  'Upper East Side': [
-    { url: 'https://streeteasy.com/for-rent/upper-east-side',                                source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/upper-east-side-new-york-ny/apartments/',                 source: 'Zillow'        },
-    { url: 'https://www.apartments.com/upper-east-side-new-york-ny/',                        source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/upper-east-side',         source: 'Zumper'        },
-  ],
-  'Upper West Side': [
-    { url: 'https://streeteasy.com/for-rent/upper-west-side',                                source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/upper-west-side-new-york-ny/apartments/',                 source: 'Zillow'        },
-    { url: 'https://www.apartments.com/upper-west-side-new-york-ny/',                        source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/upper-west-side',         source: 'Zumper'        },
-  ],
-  'Harlem': [
-    { url: 'https://streeteasy.com/for-rent/harlem',                                         source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/harlem-new-york-ny/apartments/',                          source: 'Zillow'        },
-    { url: 'https://www.apartments.com/harlem-new-york-ny/',                                 source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/harlem',                  source: 'Zumper'        },
-  ],
-  'Washington Heights': [
-    { url: 'https://streeteasy.com/for-rent/washington-heights',                             source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/washington-heights-new-york-ny/apartments/',              source: 'Zillow'        },
-    { url: 'https://www.apartments.com/washington-heights-new-york-ny/',                     source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/washington-heights',      source: 'Zumper'        },
-  ],
-
-  // ── Brooklyn ───────────────────────────────────────────────────────────
-  'Downtown Brooklyn': [
-    { url: 'https://streeteasy.com/for-rent/downtown-brooklyn',                              source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/downtown-brooklyn-new-york-ny/apartments/',               source: 'Zillow'        },
-    { url: 'https://www.apartments.com/downtown-brooklyn-new-york-ny/',                      source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/downtown-brooklyn',       source: 'Zumper'        },
-  ],
-  'Williamsburg': [
-    { url: 'https://streeteasy.com/for-rent/williamsburg',                                   source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/williamsburg-brooklyn-new-york-ny/apartments/',           source: 'Zillow'        },
-    { url: 'https://www.apartments.com/williamsburg-brooklyn-new-york-ny/',                  source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/williamsburg',            source: 'Zumper'        },
-  ],
-  'DUMBO': [
-    { url: 'https://streeteasy.com/for-rent/dumbo',                                          source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/dumbo-brooklyn-new-york-ny/apartments/',                  source: 'Zillow'        },
-    { url: 'https://www.apartments.com/dumbo-brooklyn-new-york-ny/',                         source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/dumbo',                   source: 'Zumper'        },
-  ],
-  'Park Slope': [
-    { url: 'https://streeteasy.com/for-rent/park-slope',                                     source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/park-slope-brooklyn-new-york-ny/apartments/',             source: 'Zillow'        },
-    { url: 'https://www.apartments.com/park-slope-brooklyn-new-york-ny/',                    source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/park-slope',              source: 'Zumper'        },
-  ],
-  'Cobble Hill': [
-    { url: 'https://streeteasy.com/for-rent/cobble-hill',                                    source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/cobble-hill-brooklyn-new-york-ny/apartments/',            source: 'Zillow'        },
-    { url: 'https://www.apartments.com/cobble-hill-brooklyn-new-york-ny/',                   source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/cobble-hill',             source: 'Zumper'        },
-  ],
-  'Brooklyn Heights': [
-    { url: 'https://streeteasy.com/for-rent/brooklyn-heights',                               source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/brooklyn-heights-brooklyn-new-york-ny/apartments/',       source: 'Zillow'        },
-    { url: 'https://www.apartments.com/brooklyn-heights-brooklyn-new-york-ny/',              source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/brooklyn-heights',        source: 'Zumper'        },
-  ],
-  'Bushwick': [
-    { url: 'https://streeteasy.com/for-rent/bushwick',                                       source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/bushwick-brooklyn-new-york-ny/apartments/',               source: 'Zillow'        },
-    { url: 'https://www.apartments.com/bushwick-brooklyn-new-york-ny/',                      source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/bushwick',                source: 'Zumper'        },
-  ],
-  'Crown Heights': [
-    { url: 'https://streeteasy.com/for-rent/crown-heights',                                  source: 'StreetEasy'    },
-    { url: 'https://www.zillow.com/crown-heights-brooklyn-new-york-ny/apartments/',          source: 'Zillow'        },
-    { url: 'https://www.apartments.com/crown-heights-brooklyn-new-york-ny/',                 source: 'Apartments.com'},
-    { url: 'https://www.zumper.com/apartments-for-rent/new-york-ny/crown-heights',           source: 'Zumper'        },
-  ],
+// Fallback category URLs per neighborhood if Tavily returns nothing
+const CATEGORY_URLS = {
+  'FiDi':               'https://streeteasy.com/for-rent/financial-district',
+  'West Village':       'https://streeteasy.com/for-rent/west-village',
+  'East Village':       'https://streeteasy.com/for-rent/east-village',
+  'Lower East Side':    'https://streeteasy.com/for-rent/lower-east-side',
+  'SoHo':               'https://streeteasy.com/for-rent/soho',
+  'Tribeca':            'https://streeteasy.com/for-rent/tribeca',
+  'Chelsea':            'https://streeteasy.com/for-rent/chelsea',
+  'Midtown':            'https://streeteasy.com/for-rent/midtown',
+  'Murray Hill':        'https://streeteasy.com/for-rent/murray-hill',
+  'Upper East Side':    'https://streeteasy.com/for-rent/upper-east-side',
+  'Upper West Side':    'https://streeteasy.com/for-rent/upper-west-side',
+  'Harlem':             'https://streeteasy.com/for-rent/harlem',
+  'Washington Heights': 'https://streeteasy.com/for-rent/washington-heights',
+  'Downtown Brooklyn':  'https://streeteasy.com/for-rent/downtown-brooklyn',
+  'Williamsburg':       'https://streeteasy.com/for-rent/williamsburg',
+  'DUMBO':              'https://streeteasy.com/for-rent/dumbo',
+  'Park Slope':         'https://streeteasy.com/for-rent/park-slope',
+  'Cobble Hill':        'https://streeteasy.com/for-rent/cobble-hill',
+  'Brooklyn Heights':   'https://streeteasy.com/for-rent/brooklyn-heights',
+  'Bushwick':           'https://streeteasy.com/for-rent/bushwick',
+  'Crown Heights':      'https://streeteasy.com/for-rent/crown-heights',
 };
 
-const BEDS_LABEL = {
-  'Studio': 'Studio', '1BR': '1-bedroom', '2BR': '2-bedroom', '3BR+': '3-bedroom',
-};
+function guessSource(url = '') {
+  if (url.includes('streeteasy'))   return 'StreetEasy';
+  if (url.includes('zillow'))       return 'Zillow';
+  if (url.includes('zumper'))       return 'Zumper';
+  if (url.includes('apartments.com')) return 'Apartments.com';
+  if (url.includes('trulia'))       return 'Trulia';
+  if (url.includes('renthop'))      return 'RentHop';
+  return 'Listing';
+}
 
-async function generateListingDetails(neighborhoods, bedrooms, bathrooms, rentMin, rentMax) {
-  let budgetStr = 'market rate';
-  if (rentMin && rentMax) budgetStr = `$${Number(rentMin).toLocaleString()}–$${Number(rentMax).toLocaleString()}/month`;
-  else if (rentMax)       budgetStr = `up to $${Number(rentMax).toLocaleString()}/month`;
-  else if (rentMin)       budgetStr = `from $${Number(rentMin).toLocaleString()}/month`;
+async function fetchListingsForNeighborhood(neighborhood, bedrooms, bathrooms, rentMin, rentMax) {
+  // 1. Search Tavily for real listings
+  const results = await searchListings(neighborhood, bedrooms, rentMin, rentMax);
 
-  const bedsLabel  = BEDS_LABEL[bedrooms] || '1-bedroom';
-  const bathsLabel = bathrooms ? `, ${bathrooms}` : '';
+  // 2. Build context from search results (real URLs + snippets)
+  const context = results.slice(0, 5)
+    .map(r => `URL: ${r.link}\nTitle: ${r.title}\nInfo: ${r.snippet}`)
+    .join('\n---\n');
 
-  const response = await groq.chat.completions.create({
-    model: 'llama-3.1-8b-instant',
-    messages: [
-      { role: 'system', content: 'Return ONLY a valid JSON array. No markdown, no explanation.' },
-      {
-        role: 'user',
-        content: `Generate 2 realistic NYC apartment listings for EACH of these neighborhoods: ${neighborhoods.join(', ')}.
-Specs: ${bedsLabel}${bathsLabel}, budget ${budgetStr}.
-Use real street names for each neighborhood. Match price to budget.
-Return a flat JSON array of ${neighborhoods.length * 2} objects:
-[{"neighborhood":"West Village","address":"145 Charles St, New York, NY 10014","price":"$3,450/mo","beds":"1bd","baths":"1ba"}]`,
-      },
-    ],
-    temperature: 0.35,
-    max_tokens: 900,
-  });
+  const bedsLabel = { 'Studio': 'studio', '1BR': '1 bedroom', '2BR': '2 bedroom', '3BR+': '3+ bedroom' }[bedrooms] || '1 bedroom';
+  const budget    = rentMax && rentMax < 10000
+    ? `$${Number(rentMin || 0).toLocaleString()}–$${Number(rentMax).toLocaleString()}/month`
+    : 'market rate';
 
-  const text  = response.choices[0]?.message?.content || '';
-  const match = text.match(/\[[\s\S]*\]/);
-  if (!match) return [];
+  const fallbackUrl = CATEGORY_URLS[neighborhood] || `https://streeteasy.com/for-rent/${neighborhood.toLowerCase().replace(/\s+/g, '-')}`;
 
-  try { return JSON.parse(match[0]); } catch { return []; }
+  // 3. Use Groq to extract structured listings from real search results
+  try {
+    const response = await groq.chat.completions.create({
+      model: 'llama-3.1-8b-instant',
+      messages: [
+        {
+          role: 'system',
+          content: 'You extract NYC apartment listing data from search results. Return ONLY a valid JSON array with exactly 2 objects. No markdown.',
+        },
+        {
+          role: 'user',
+          content: `Extract 2 NYC apartment listings for ${neighborhood} from these search results.
+Budget: ${budget}. Size: ${bedsLabel}.
+
+Rules:
+- Use the REAL URL from the search results for sourceUrl (prefer specific listing pages over category pages)
+- If a snippet mentions a specific address and price, use them
+- If no specific address is found, generate a realistic street address for ${neighborhood}
+- Price must fit within the budget range
+- Infer "source" from the URL domain (streeteasy.com → StreetEasy, zillow.com → Zillow, etc.)
+
+Return exactly:
+[{"address":"123 W 4th St, New York, NY 10012","price":"$3,200/mo","beds":"1bd","baths":"1ba","sourceUrl":"https://streeteasy.com/...","source":"StreetEasy"},{"address":"...","price":"...","beds":"...","baths":"...","sourceUrl":"...","source":"..."}]
+
+Search results (use these real URLs):
+${context || 'No results — generate realistic listings for ' + neighborhood}`,
+        },
+      ],
+      temperature: 0.15,
+      max_tokens: 500,
+    });
+
+    const text  = response.choices[0]?.message?.content || '';
+    const match = text.match(/\[[\s\S]*?\]/);
+    if (!match) throw new Error('No JSON found');
+
+    const parsed = JSON.parse(match[0]);
+    return parsed.slice(0, 2).map(l => ({
+      address:   l.address   || `${neighborhood}, New York, NY`,
+      price:     l.price     || '$3,000/mo',
+      beds:      l.beds      || null,
+      baths:     l.baths     || bathrooms || null,
+      imageUrl:  null,
+      sourceUrl: l.sourceUrl || fallbackUrl,
+      source:    l.source    || guessSource(l.sourceUrl || ''),
+    }));
+  } catch {
+    // Hard fallback: return one listing pointing to the real StreetEasy search page
+    return [{
+      address:   `${neighborhood}, New York, NY`,
+      price:     rentMax && rentMax < 10000 ? `$${Math.round(rentMax * 0.88).toLocaleString()}/mo` : '$3,000/mo',
+      beds:      bedrooms === 'Studio' ? 'Studio' : bedrooms === '1BR' ? '1bd' : bedrooms === '2BR' ? '2bd' : '3bd+',
+      baths:     bathrooms || '1ba',
+      imageUrl:  null,
+      sourceUrl: fallbackUrl,
+      source:    'StreetEasy',
+    }];
+  }
 }
 
 router.post('/listings', async (req, res) => {
@@ -185,38 +128,15 @@ router.post('/listings', async (req, res) => {
     } = preferences;
 
     const targets = neighborhoods.length
-      ? neighborhoods.slice(0, 10)
+      ? neighborhoods.slice(0, 5)   // cap at 5 to avoid Tavily rate limits
       : ['West Village', 'East Village'];
 
-    const details = await generateListingDetails(targets, bedrooms, bathrooms, rentMin, rentMax);
+    // Fetch in parallel
+    const nested = await Promise.all(
+      targets.map(n => fetchListingsForNeighborhood(n, bedrooms, bathrooms, rentMin, rentMax))
+    );
 
-    // Group Groq-generated details by neighborhood
-    const byNeighborhood = {};
-    for (const d of details) {
-      if (!byNeighborhood[d.neighborhood]) byNeighborhood[d.neighborhood] = [];
-      byNeighborhood[d.neighborhood].push(d);
-    }
-
-    // Build listings — 2 per neighborhood with real source URLs
-    const listings = [];
-    for (const neighborhood of targets) {
-      const urls  = (NEIGHBORHOOD_URLS[neighborhood] || []).slice(0, 2);
-      const deets = byNeighborhood[neighborhood] || [];
-
-      urls.forEach((urlEntry, i) => {
-        const detail = deets[i] || deets[0];
-        listings.push({
-          address:   detail?.address || `${neighborhood}, New York, NY`,
-          price:     detail?.price   || '$3,000/mo',
-          beds:      detail?.beds    || null,
-          baths:     detail?.baths   || null,
-          imageUrl:  null,
-          sourceUrl: urlEntry.url,
-          source:    urlEntry.source,
-        });
-      });
-    }
-
+    const listings = nested.flat().filter(Boolean);
     return res.json({ listings });
   } catch (err) {
     console.error('[listings] Error:', err.message);

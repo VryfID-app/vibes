@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useRef, useEffect } from 'react';
 import { fetchListings } from '../services/apifyService';
 import { savePreferences } from '../firebase';
 
@@ -66,6 +66,92 @@ function Divider() {
   return <div style={s.divider} />;
 }
 
+const RENT_MIN = 500;
+const RENT_MAX = 15000;
+const RENT_STEP = 250;
+
+function fmtRent(v) {
+  if (v <= RENT_MIN) return 'Any min';
+  if (v >= RENT_MAX) return 'No max';
+  return `$${v.toLocaleString()}`;
+}
+
+function RangeSlider({ value, onChange }) {
+  const { min, max } = value;
+  const pct = v => ((v - RENT_MIN) / (RENT_MAX - RENT_MIN)) * 100;
+
+  return (
+    <>
+      {/* Inject thumb styles once — inline styles can't target pseudo-elements */}
+      <style>{`
+        .vr-range { position:absolute; width:100%; height:100%; margin:0; padding:0;
+          -webkit-appearance:none; appearance:none; background:none; outline:none; pointer-events:none; }
+        .vr-range::-webkit-slider-thumb { -webkit-appearance:none; appearance:none;
+          pointer-events:all; width:20px; height:20px; border-radius:50%;
+          background:#0D9488; border:2.5px solid rgba(255,255,255,0.88);
+          cursor:grab; box-shadow:0 2px 8px rgba(0,0,0,0.5); }
+        .vr-range::-moz-range-thumb { pointer-events:all; width:20px; height:20px; border-radius:50%;
+          background:#0D9488; border:2.5px solid rgba(255,255,255,0.88);
+          cursor:grab; box-shadow:0 2px 8px rgba(0,0,0,0.5); border:none; }
+        .vr-range::-webkit-slider-runnable-track { background:transparent; }
+        .vr-range::-moz-range-track { background:transparent; }
+      `}</style>
+
+      {/* Price labels */}
+      <div style={{ display:'flex', justifyContent:'space-between', marginBottom:'14px' }}>
+        <div>
+          <div style={s.priceKey}>Min</div>
+          <div style={s.priceVal}>{fmtRent(min)}</div>
+        </div>
+        <div style={{ textAlign:'right' }}>
+          <div style={s.priceKey}>Max</div>
+          <div style={s.priceVal}>{fmtRent(max)}</div>
+        </div>
+      </div>
+
+      {/* Track + dual thumbs */}
+      <div style={{ position:'relative', height:'28px', display:'flex', alignItems:'center' }}>
+        {/* Track background */}
+        <div style={{ position:'absolute', width:'100%', height:'4px', background:'rgba(255,255,255,0.1)', borderRadius:'2px' }}>
+          {/* Filled segment */}
+          <div style={{
+            position:'absolute',
+            left:`${pct(min)}%`,
+            width:`${pct(max) - pct(min)}%`,
+            height:'100%',
+            background:'#0D9488',
+            borderRadius:'2px',
+          }} />
+        </div>
+
+        {/* Min thumb */}
+        <input
+          type="range" className="vr-range"
+          min={RENT_MIN} max={RENT_MAX} step={RENT_STEP}
+          value={min}
+          onChange={e => onChange({ min: Math.min(Number(e.target.value), max - RENT_STEP), max })}
+        />
+        {/* Max thumb */}
+        <input
+          type="range" className="vr-range"
+          min={RENT_MIN} max={RENT_MAX} step={RENT_STEP}
+          value={max}
+          onChange={e => onChange({ min, max: Math.max(Number(e.target.value), min + RENT_STEP) })}
+        />
+      </div>
+
+      {/* Tick labels */}
+      <div style={{ display:'flex', justifyContent:'space-between', marginTop:'8px' }}>
+        {[1000, 3000, 5000, 8000, 12000, 15000].map(v => (
+          <span key={v} style={{ ...s.tick, ...(min <= v && v <= max ? s.tickOn : {}) }}>
+            {v >= 15000 ? 'Any' : `$${v >= 1000 ? `${v/1000}k` : v}`}
+          </span>
+        ))}
+      </div>
+    </>
+  );
+}
+
 function SkeletonCard() {
   return (
     <div style={s.card}>
@@ -130,8 +216,7 @@ export default function FindMyPlace({ onScoreClick }) {
     neighborhoods: [],
     bedrooms: '',
     bathrooms: '',
-    rentMin: '',
-    rentMax: '',
+    rent: { min: RENT_MIN, max: 6000 },
     vibes: [],
     priorities: [],
   });
@@ -205,13 +290,20 @@ export default function FindMyPlace({ onScoreClick }) {
       await savePreferences({
         ...form,
         neighborhoods: targets,
+        rentMin: form.rent.min <= RENT_MIN ? '' : String(form.rent.min),
+        rentMax: form.rent.max >= RENT_MAX ? '' : String(form.rent.max),
         timestamp: new Date().toISOString(),
         sessionId: crypto.randomUUID(),
       });
     } catch { /* Firebase stub — non-fatal */ }
 
     try {
-      const results = await fetchListings({ ...form, neighborhoods: targets });
+      const results = await fetchListings({
+        ...form,
+        neighborhoods: targets,
+        rentMin: form.rent.min <= RENT_MIN ? '' : String(form.rent.min),
+        rentMax: form.rent.max >= RENT_MAX ? '' : String(form.rent.max),
+      });
       setListings(results);
       setPhase('results');
       results.forEach(l => fetchScore(l.address));
@@ -338,31 +430,10 @@ export default function FindMyPlace({ onScoreClick }) {
 
         {/* Monthly rent */}
         <SectionLabel>Monthly rent</SectionLabel>
-        <div style={s.rentRow}>
-          <div style={s.field}>
-            <label style={s.fieldLabel}>Min</label>
-            <input
-              type="number"
-              value={form.rentMin}
-              onChange={e => setForm(f => ({ ...f, rentMin: e.target.value }))}
-              placeholder="$1,500"
-              min={0} step={100}
-              style={s.input}
-            />
-          </div>
-          <div style={s.rentSep}>—</div>
-          <div style={s.field}>
-            <label style={s.fieldLabel}>Max</label>
-            <input
-              type="number"
-              value={form.rentMax}
-              onChange={e => setForm(f => ({ ...f, rentMax: e.target.value }))}
-              placeholder="$5,000"
-              min={0} step={100}
-              style={s.input}
-            />
-          </div>
-        </div>
+        <RangeSlider
+          value={form.rent}
+          onChange={rent => setForm(f => ({ ...f, rent }))}
+        />
 
         {/* Borough */}
         <SectionLabel>Borough</SectionLabel>
@@ -518,31 +589,6 @@ const s = {
     backgroundRepeat: 'no-repeat',
     backgroundPosition: 'right 12px center',
   },
-  rentRow: {
-    display: 'flex',
-    alignItems: 'flex-end',
-    gap: '10px',
-  },
-  rentSep: {
-    color: 'rgba(255,255,255,0.25)',
-    fontSize: '16px',
-    paddingBottom: '10px',
-    flexShrink: 0,
-    userSelect: 'none',
-  },
-  input: {
-    height: '40px',
-    borderRadius: '10px',
-    border: '1px solid rgba(255,255,255,0.11)',
-    background: 'rgba(255,255,255,0.05)',
-    color: '#ffffff',
-    padding: '0 12px',
-    fontSize: '14px',
-    fontFamily: 'inherit',
-    width: '100%',
-    outline: 'none',
-    colorScheme: 'dark',
-  },
 
   // ── Chips ──────────────────────────────────────────────────────────────
   chipGroup: {
@@ -569,6 +615,32 @@ const s = {
     borderColor: 'rgba(13,148,136,0.55)',
     color: '#5EEAD4',
     boxShadow: '0 0 12px rgba(13,148,136,0.18)',
+  },
+
+  // ── Rent slider ────────────────────────────────────────────────────────
+  priceKey: {
+    fontSize: '11px',
+    color: 'rgba(255,255,255,0.38)',
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: '0.08em',
+    marginBottom: '3px',
+  },
+  priceVal: {
+    fontSize: '17px',
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: '-0.3px',
+    fontFamily: "'Playfair Display', Georgia, serif",
+  },
+  tick: {
+    fontSize: '11px',
+    color: 'rgba(255,255,255,0.22)',
+    fontWeight: '500',
+  },
+  tickOn: {
+    color: '#0D9488',
+    fontWeight: '700',
   },
 
   // ── Submit ─────────────────────────────────────────────────────────────

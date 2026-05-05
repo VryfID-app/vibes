@@ -94,4 +94,34 @@ async function searchRental(address) {
   };
 }
 
-module.exports = { searchNeighborhood, searchRental };
+async function searchListings(neighborhood, bedrooms, rentMin, rentMax) {
+  const beds = { 'Studio': 'studio', '1BR': '1 bedroom', '2BR': '2 bedroom', '3BR+': '3+ bedroom' }[bedrooms] || 'apartment';
+  const budget = rentMax && rentMax < 10000 ? ` under $${Number(rentMax).toLocaleString()}/month` : '';
+  const query = `${neighborhood} New York City apartments for rent ${beds}${budget} 2025 available`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(TAVILY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: process.env.TAVILY_API_KEY,
+        query,
+        max_results: 6,
+        include_answer: false,
+        include_raw_content: false,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map(r => ({ title: r.title, snippet: r.content || '', link: r.url }));
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+module.exports = { searchNeighborhood, searchRental, searchListings };
