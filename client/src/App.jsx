@@ -29,6 +29,7 @@ export default function App() {
 
   function switchTab(tab) {
     if (tab === activeTab) return;
+    window.scrollTo({ top: 0, behavior: 'instant' });
     if (phase !== 'idle') handleReset();
     setActiveTab(tab);
   }
@@ -89,6 +90,7 @@ export default function App() {
   }
 
   async function handleSearch(input) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
     // Cancel any in-flight request
     if (abortRef.current) abortRef.current.abort();
 
@@ -190,6 +192,7 @@ export default function App() {
   }
 
   function handleReset() {
+    window.scrollTo({ top: 0, behavior: 'instant' });
     setPhase('idle');
     setAddress('');
     setSummaryText('');
