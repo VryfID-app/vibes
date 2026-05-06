@@ -64,6 +64,10 @@ function getTier(score) {
 const NATIVE_W = 1080;
 const NATIVE_H = 1920;
 
+function shortUrl(url = '') {
+  return url.replace(/^https?:\/\//, '').replace(/\?.*$/, '');
+}
+
 export const VibesShareCardD = forwardRef(function VibesShareCardD(
   {
     score,
@@ -73,14 +77,27 @@ export const VibesShareCardD = forwardRef(function VibesShareCardD(
     safety,
     quiet,
     charm,
-    // The visual is responsive: pass `displayWidth` to control how big it
-    // appears on the page. Defaults to 360px — feels good in most layouts.
+    transit,
+    nightlife,
+    schools,
+    shareUrl = '',
     displayWidth = 360,
   },
   ref
 ) {
   const tier = getTier(score);
   const scale = displayWidth / NATIVE_W;
+
+  // Pick 3 most relevant sub-metrics to display
+  const allMetrics = [
+    { label: 'Safety',    value: safety },
+    { label: 'Nightlife', value: nightlife },
+    { label: 'Transit',   value: transit },
+    { label: 'Schools',   value: schools },
+    { label: 'Quiet',     value: quiet },
+    { label: 'Charm',     value: charm },
+  ].filter(m => m.value !== undefined);
+  const displayMetrics = allMetrics.slice(0, 3);
 
   return (
     <div
@@ -210,45 +227,42 @@ export const VibesShareCardD = forwardRef(function VibesShareCardD(
             )}
           </div>
 
-          {/* Submetric tiles — only render if we have at least one */}
-          {(safety !== undefined || quiet !== undefined || charm !== undefined) && (
+          {/* Submetric tiles */}
+          {displayMetrics.length > 0 && (
             <div style={{ display: 'flex', gap: 18, marginBottom: 40 }}>
-              {[
-                { label: 'Safety', value: safety },
-                { label: 'Quiet', value: quiet },
-                { label: 'Charm', value: charm },
-              ]
-                .filter((m) => m.value !== undefined)
-                .map((m) => (
-                  <div
-                    key={m.label}
-                    style={{
-                      flex: 1,
-                      background: 'rgba(255,255,255,0.18)',
-                      padding: '28px 32px',
-                      borderRadius: 28,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 22,
-                        opacity: 0.8,
-                        textTransform: 'uppercase',
-                        letterSpacing: 2,
-                      }}
-                    >
-                      {m.label}
-                    </div>
-                    <div style={{ fontSize: 56, fontWeight: 600, marginTop: 4 }}>{m.value}</div>
+              {displayMetrics.map(m => (
+                <div
+                  key={m.label}
+                  style={{
+                    flex: 1,
+                    background: 'rgba(255,255,255,0.18)',
+                    padding: '28px 32px',
+                    borderRadius: 28,
+                  }}
+                >
+                  <div style={{ fontSize: 22, opacity: 0.8, textTransform: 'uppercase', letterSpacing: 2 }}>
+                    {m.label}
                   </div>
-                ))}
+                  <div style={{ fontSize: 56, fontWeight: 600, marginTop: 4 }}>{m.value}</div>
+                </div>
+              ))}
             </div>
           )}
 
-          {/* Footer */}
-          <div style={{ fontSize: 26, opacity: 0.8, textAlign: 'center' }}>
-            {address}
-            {city ? ` · ${city}` : ''} · vryfidvibes.com
+          {/* Footer — address + share URL */}
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+            <div style={{ fontSize: 26, opacity: 0.75, textAlign: 'center' }}>
+              {address}{city ? ` · ${city}` : ''}
+            </div>
+            <div style={{
+              fontSize: 22,
+              background: 'rgba(255,255,255,0.15)',
+              padding: '14px 32px',
+              borderRadius: 999,
+              letterSpacing: 1,
+            }}>
+              {shareUrl ? shortUrl(shareUrl) : 'vryfidvibes.com'}
+            </div>
           </div>
         </div>
       </div>

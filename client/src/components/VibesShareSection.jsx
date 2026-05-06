@@ -1,32 +1,25 @@
-// src/components/VibesShareSection.jsx
-//
-// Convenience wrapper: renders the card + the share buttons together.
-// This is what you'll most likely import into your existing Vibes score page.
-//
-// Replace whatever you currently render when a Vibe score loads with:
-//
-//   <VibesShareSection
-//     score={82}
-//     address="104 2nd Ave"
-//     city="Passaic, NJ"
-//     percentile={82}
-//     safety={87}
-//     quiet={79}
-//     charm={83}
-//   />
-
 import React, { useRef, useState, useEffect } from 'react';
 import { VibesShareCardD } from './VibesShareCardD';
 import { ShareActions } from './ShareActions';
 
-export function VibesShareSection(props) {
-  const cardRef = useRef(null);
-  const [width, setWidth] = useState(280);
+export function VibesShareSection({ cardRef: externalRef, ...props }) {
+  const internalRef = useRef(null);
+  const cardRef = externalRef || internalRef;
 
-  // Responsive: shrink on small screens, cap at 420 on desktop
+  const [width, setWidth] = useState(280);
+  const [shareUrl, setShareUrl] = useState('');
+
+  useEffect(() => {
+    // Always use production URL so shared links work for recipients
+    const base = window.location.hostname.includes('localhost')
+      ? 'https://vryfidvibes.com'
+      : window.location.origin;
+    setShareUrl(base + window.location.pathname + window.location.search);
+  }, []);
+
   useEffect(() => {
     const update = () => {
-      const available = Math.min(window.innerWidth - 32, 280);
+      const available = Math.min(window.innerWidth - 32, 340);
       setWidth(Math.max(220, available));
     };
     update();
@@ -35,21 +28,9 @@ export function VibesShareSection(props) {
   }, []);
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        gap: 0,
-        padding: '24px 16px 32px',
-      }}
-    >
-      <VibesShareCardD ref={cardRef} displayWidth={width} {...props} />
-      <ShareActions
-        cardRef={cardRef}
-        score={props.score}
-        address={props.address}
-      />
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, padding: '16px 16px 28px' }}>
+      <VibesShareCardD ref={cardRef} displayWidth={width} shareUrl={shareUrl} {...props} />
+      <ShareActions cardRef={cardRef} score={props.score} address={props.address} />
     </div>
   );
 }

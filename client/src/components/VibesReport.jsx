@@ -172,6 +172,7 @@ export default function VibesReport({ report, summaryText, streaming, reportId, 
   const cats = report?.categories || {};
   const standaloneKeys = ['schools', 'crime', 'parking', 'transit', 'traffic'];
   const isLegendary = !!report?.__easterEgg;
+  const cardRef = useRef(null);
 
   return (
     <div style={styles.wrap} id="vibes-report-export">
@@ -193,6 +194,7 @@ export default function VibesReport({ report, summaryText, streaming, reportId, 
 
       {report ? (
         <VibesShareSection
+          cardRef={cardRef}
           score={report.vibeScore}
           address={address}
           city={report.city}
@@ -200,6 +202,9 @@ export default function VibesReport({ report, summaryText, streaming, reportId, 
           safety={cats.crime?.rating}
           quiet={cats.traffic?.rating}
           charm={cats.nightlife?.rating}
+          transit={cats.transit?.rating}
+          nightlife={cats.nightlife?.rating}
+          schools={cats.schools?.rating}
         />
       ) : (
         <div style={styles.scorePlaceholder} className="skeleton" />
@@ -259,7 +264,7 @@ export default function VibesReport({ report, summaryText, streaming, reportId, 
           />
 
           <div style={styles.shareRow} className="fade-up">
-            {reportId && <ShareButton reportId={reportId} address={address} report={shareReport} />}
+            {reportId && <ShareButton reportId={reportId} address={address} report={shareReport} cardRef={cardRef} />}
             <PdfButton address={address} />
           </div>
 

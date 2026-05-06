@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import ShareModal from './ShareModal';
 
-export default function ShareButton({ reportId, address, report }) {
+export default function ShareButton({ reportId, address, report, cardRef }) {
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState(false);
 
@@ -26,6 +26,7 @@ export default function ShareButton({ reportId, address, report }) {
           reportId={reportId}
           address={address}
           report={report}
+          cardRef={cardRef}
           onClose={() => setOpen(false)}
         />
       )}

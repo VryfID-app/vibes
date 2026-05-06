@@ -4,6 +4,26 @@
   padding: 0;
 }
 
+/* ── Mobile base fixes ─────────────────────────────────────────────────── */
+/* Eliminate 300ms tap delay on iOS/Android */
+button, a, [role="button"], select, input, textarea {
+  touch-action: manipulation;
+}
+/* Remove blue tap flash on iOS */
+button, a, [role="button"] {
+  -webkit-tap-highlight-color: transparent;
+}
+/* Visible press feedback on mobile (replaces hover) */
+button:active, a:active {
+  opacity: 0.75;
+  transform: scale(0.97);
+}
+/* Prevent text selection on UI elements */
+button, [role="button"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 :root {
   /* Sand */
   --sand-50:   #FEFBF5;
@@ -143,21 +163,31 @@ body {
   background: rgba(12, 60, 56, 0.55);
   backdrop-filter: blur(8px);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   z-index: 100;
-  padding: 20px;
+  padding: 0;
   animation: fadeUp 0.2s ease both;
 }
 .modal-box {
   background: var(--sand-50);
-  border-radius: 22px;
-  padding: 28px;
+  border-radius: 22px 22px 0 0;
+  padding: 28px 24px 36px;
   width: 100%;
-  max-width: 360px;
+  max-width: 480px;
   box-shadow: var(--shadow-lg);
   border: 1.5px solid var(--sand-200);
+  border-bottom: none;
+  max-height: 90vh;
+  overflow-y: auto;
 }
+@media (min-width: 540px) {
+  .modal-overlay { align-items: center; padding: 20px; }
+  .modal-box { border-radius: 22px; border-bottom: 1.5px solid var(--sand-200); max-height: none; }
+}
+
+/* Grocery / nightlife list rows — touch-friendly press state */
+.tap-row:active { background: rgba(0,0,0,0.06) !important; }
 
 /* Powered-by badge shimmer */
 @keyframes badgeShimmer {

@@ -74,6 +74,7 @@ const styles = {
     background: '#FFFFFF',
     transition: 'border-color 0.2s, box-shadow 0.2s',
     boxShadow: '0 2px 12px rgba(12, 60, 56, 0.06)',
+    minHeight: '52px',
   },
   inputWrapFocused: {
     borderColor: '#0D9488',
@@ -113,7 +114,8 @@ const styles = {
     border: 'none',
     borderRadius: '16px',
     padding: '0 28px',
-    fontSize: '14px',
+    minHeight: '52px',
+    fontSize: '15px',
     fontWeight: '700',
     cursor: 'pointer',
     whiteSpace: 'nowrap',

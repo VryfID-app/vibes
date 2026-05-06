@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+const PROD_ORIGIN = 'https://vryfidvibes.com';
+
 // Real brand SVG logos
 const WhatsAppLogo = () => (
   <svg width="28" height="28" viewBox="0 0 48 48" fill="none">
@@ -50,6 +52,14 @@ const SnapchatLogo = () => (
   </svg>
 );
 
+const SaveImageIcon = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0C3C38" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <rect x="3" y="3" width="18" height="18" rx="2"/>
+    <circle cx="8.5" cy="8.5" r="1.5"/>
+    <path d="M21 15l-5-5L5 21"/>
+  </svg>
+);
+
 const CopyLinkIcon = ({ copied }) => (
   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={copied ? '#2D9E6B' : '#4A4A6A'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     {copied
@@ -62,24 +72,63 @@ const CopyLinkIcon = ({ copied }) => (
   </svg>
 );
 
-export default function ShareModal({ reportId, address, report, onClose }) {
+export default function ShareModal({ reportId, address, report, cardRef, onClose }) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [savingImg, setSavingImg] = useState(false);
+  const [toast, setToast] = useState(null);
 
-  // Build a clean share URL with OG meta tags for rich previews
+  const flash = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2400);
+  };
+
+  // Always share production URL so recipients can open it
   const cats = report?.categories || {};
   const shareParams = new URLSearchParams();
   shareParams.set('score', report?.vibeScore || 0);
   shareParams.set('address', address);
   if (report?.city) shareParams.set('city', report.city);
-  if (cats.crime?.rating !== undefined) shareParams.set('safety', cats.crime.rating);
-  if (cats.traffic?.rating !== undefined) shareParams.set('quiet', cats.traffic.rating);
+  if (cats.crime?.rating !== undefined)    shareParams.set('safety', cats.crime.rating);
+  if (cats.traffic?.rating !== undefined)  shareParams.set('quiet',  cats.traffic.rating);
   if (cats.nightlife?.rating !== undefined) shareParams.set('charm', cats.nightlife.rating);
   if (reportId) shareParams.set('id', reportId);
-  const shareUrl = `${window.location.origin}/api/share?${shareParams.toString()}`;
-  const shareText = `My block scored ${report?.vibeScore || 0}/100 on Vibes. What's yours? 🏙️`;
+  const shareUrl  = `${PROD_ORIGIN}/api/share?${shareParams.toString()}`;
+  const shareText = `My block scored ${report?.vibeScore || 0}/100 on Vibes 🏙️ What's yours?`;
   const enc = encodeURIComponent;
 
+  const handleSaveImage = async () => {
+    if (!cardRef?.current) {
+      flash('Card not ready — scroll up to the score card first');
+      return;
+    }
+    setSavingImg(true);
+    try {
+      const { toBlob } = await import('html-to-image');
+      const blob = await toBlob(cardRef.current, { cacheBust: true, pixelRatio: 1 });
+      if (!blob) throw new Error('render failed');
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = `vibes-${(address || 'score').replace(/[\s,]+/g, '-').toLowerCase()}.png`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      flash('Image saved ↓ — now attach it anywhere');
+    } catch (err) {
+      console.error(err);
+      flash('Could not render — try scrolling to the card and using "Save PNG"');
+    } finally {
+      setSavingImg(false);
+    }
+  };
+
   const options = [
+    {
+      label: savingImg ? 'Saving…' : 'Save Image',
+      logo: <SaveImageIcon />,
+      bg: '#E8F5F0',
+      border: '#A8DCC8',
+      action: handleSaveImage,
+    },
     {
       label: copiedLink ? 'Copied!' : 'Copy Link',
       logo: <CopyLinkIcon copied={copiedLink} />,
@@ -96,14 +145,62 @@ export default function ShareModal({ reportId, address, report, onClose }) {
       logo: <WhatsAppLogo />,
       bg: '#E8F8EF',
       border: '#B2E8CC',
-      href: `https://wa.me/?text=${enc(shareText + '\n' + shareUrl)}`,
+      action: async () => {
+        // Save image first so user can attach it, then open WhatsApp
+        if (cardRef?.current) {
+          try {
+            const { toBlob } = await import('html-to-image');
+            const blob = await toBlob(cardRef.current, { cacheBust: true, pixelRatio: 1 });
+            if (blob) {
+              // Try native share with file (works on iOS/Android)
+              const file = new File([blob], 'vibes.png', { type: 'image/png' });
+              if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ files: [file], text: shareText, url: shareUrl });
+                return;
+              }
+              // Desktop: download the image, then open WhatsApp web
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.download = `vibes-${(address || 'score').replace(/[\s,]+/g, '-').toLowerCase()}.png`;
+              a.href = url;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              flash('📎 Image saved — attach it in WhatsApp now');
+            }
+          } catch (err) {
+            if (err?.name !== 'AbortError') flash('Tip: use "Save Image" first, then attach it in WhatsApp');
+          }
+        }
+        window.open(`https://wa.me/?text=${enc(shareText + '\n' + shareUrl)}`, '_blank');
+      },
     },
     {
       label: 'iMessage',
       logo: <IMessageLogo />,
       bg: '#E8F9EE',
       border: '#A8E8BC',
-      href: `sms:?&body=${enc(shareText + '\n' + shareUrl)}`,
+      action: async () => {
+        if (cardRef?.current) {
+          try {
+            const { toBlob } = await import('html-to-image');
+            const blob = await toBlob(cardRef.current, { cacheBust: true, pixelRatio: 1 });
+            if (blob) {
+              const file = new File([blob], 'vibes.png', { type: 'image/png' });
+              if (navigator.share && navigator.canShare?.({ files: [file] })) {
+                await navigator.share({ files: [file], text: shareText, url: shareUrl });
+                return;
+              }
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.download = `vibes-${(address || 'score').replace(/[\s,]+/g, '-').toLowerCase()}.png`;
+              a.href = url; a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 5000);
+              flash('📎 Image saved — attach it in iMessage now');
+            }
+          } catch {}
+        }
+        window.open(`sms:?&body=${enc(shareText + '\n' + shareUrl)}`, '_self');
+      },
     },
     {
       label: 'Gmail',
@@ -117,9 +214,9 @@ export default function ShareModal({ reportId, address, report, onClose }) {
       logo: <InstagramLogo />,
       bg: '#FDF0F8',
       border: '#F0B8DC',
-      action: () => {
-        navigator.clipboard.writeText(shareUrl);
-        alert('Link copied! Paste it in your Instagram bio or story link sticker.');
+      action: async () => {
+        await handleSaveImage();
+        onClose();
       },
     },
     {
@@ -140,6 +237,10 @@ export default function ShareModal({ reportId, address, report, onClose }) {
             <div style={styles.sub}>{address}</div>
           </div>
           <button style={styles.close} onClick={onClose}>×</button>
+        </div>
+
+        <div style={styles.hint}>
+          Tap <strong>WhatsApp</strong> or <strong>iMessage</strong> — image downloads automatically, then attach it.
         </div>
 
         <div style={styles.grid}>
@@ -169,6 +270,8 @@ export default function ShareModal({ reportId, address, report, onClose }) {
             );
           })}
         </div>
+
+        {toast && <div style={styles.toast}>{toast}</div>}
       </div>
     </div>
   );
@@ -179,7 +282,7 @@ const styles = {
     display: 'flex',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: '20px',
+    marginBottom: '12px',
   },
   title: {
     fontFamily: "'Playfair Display', Georgia, serif",
@@ -187,6 +290,15 @@ const styles = {
     letterSpacing: '-0.3px',
   },
   sub: { fontSize: '13px', color: '#6B7F7C', marginTop: '4px', fontWeight: '500' },
+  hint: {
+    fontSize: '12px',
+    color: '#6B7F7C',
+    marginBottom: '16px',
+    padding: '8px 12px',
+    background: '#F0F9F6',
+    borderRadius: '8px',
+    textAlign: 'center',
+  },
   close: {
     background: 'rgba(12, 60, 56, 0.06)',
     border: 'none',
@@ -214,6 +326,7 @@ const styles = {
     justifyContent: 'center',
     gap: '8px',
     padding: '16px 8px',
+    minHeight: '80px',
     borderRadius: '16px',
     cursor: 'pointer',
     transition: 'all 0.15s',
@@ -230,5 +343,15 @@ const styles = {
     fontWeight: '700',
     color: '#0C3C38',
     letterSpacing: '0.2px',
+  },
+  toast: {
+    marginTop: '14px',
+    textAlign: 'center',
+    fontSize: '13px',
+    fontWeight: '600',
+    color: '#0f6e56',
+    padding: '8px',
+    background: '#E8F5F0',
+    borderRadius: '8px',
   },
 };

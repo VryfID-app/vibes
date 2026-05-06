@@ -1,78 +1,59 @@
-// src/components/ShareActions.jsx
-//
-// Sits below the share card. Three buttons:
-//   • Share        — uses native Web Share API (great on mobile, opens share sheet)
-//   • Download     — saves card as PNG to the user's device
-//   • Copy link    — copies the page URL to clipboard
-//
-// Usage:
-//   const cardRef = useRef(null);
-//   <VibesShareCardD ref={cardRef} score={82} address="104 2nd Ave" />
-//   <ShareActions cardRef={cardRef} score={82} address="104 2nd Ave" />
-
 import React, { useState } from 'react';
 
 export function ShareActions({ cardRef, score, address }) {
-  const [busy, setBusy] = useState(null); // 'share' | 'download' | 'copy' | null
+  const [busy, setBusy] = useState(null);
   const [toast, setToast] = useState(null);
 
   const flash = (msg) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 2200);
+    setTimeout(() => setToast(null), 2400);
   };
 
-  // Lazy-import html-to-image so it doesn't bloat the initial page bundle
-  const renderToBlob = async () => {
+  const renderBlob = async () => {
     const { toBlob } = await import('html-to-image');
+    // pixelRatio 1 is correct — the card's native DOM size is already 1080×1920
     return toBlob(cardRef.current, { cacheBust: true, pixelRatio: 1 });
   };
 
-  const renderToDataUrl = async () => {
-    const { toPng } = await import('html-to-image');
-    return toPng(cardRef.current, { cacheBust: true, pixelRatio: 1 });
+  const downloadPng = async (blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.download = `vibes-${(address || 'score').replace(/[\s,]+/g, '-').toLowerCase()}.png`;
+    a.href = url;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   };
 
   const handleShare = async () => {
     if (!cardRef.current) return;
     setBusy('share');
     try {
-      const shareUrl = window.location.href;
-      const shareText = `My block scored ${score}/100 on Vibes. What's yours?`;
+      const blob = await renderBlob();
+      if (!blob) throw new Error('render failed');
 
-      // Try Web Share API with file (best mobile experience)
-      if (navigator.share) {
-        try {
-          const blob = await renderToBlob();
-          if (blob) {
-            const file = new File([blob], 'vibes.png', { type: 'image/png' });
-            if (navigator.canShare?.({ files: [file] })) {
-              await navigator.share({
-                files: [file],
-                title: `Vibes — ${address}`,
-                text: shareText,
-                url: shareUrl,
-              });
-              setBusy(null);
-              return;
-            }
-          }
-          // Fallback: share text + URL only
-          await navigator.share({
-            title: `Vibes — ${address}`,
-            text: shareText,
-            url: shareUrl,
-          });
-        } catch (err) {
-          // User cancelled or share failed silently
-        }
-      } else {
-        // Desktop fallback: copy link
-        await navigator.clipboard.writeText(shareUrl);
-        flash('Link copied to clipboard');
+      const file = new File([blob], 'vibes.png', { type: 'image/png' });
+      const shareText = `My block scored ${score}/100 on Vibes 🔥 What's yours?`;
+      const shareUrl = window.location.href;
+
+      // Mobile: native share sheet with image file
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          files: [file],
+          title: `Vibes — ${address}`,
+          text: shareText,
+          url: shareUrl,
+        });
+        flash('Shared ✓');
+        return;
       }
+
+      // Desktop / unsupported: download the image instead
+      await downloadPng(blob);
+      flash('Image saved — post it anywhere ↓');
     } catch (err) {
+      if (err?.name === 'AbortError') { setBusy(null); return; } // user cancelled
       console.error(err);
-      flash('Share failed — try the download button');
+      flash('Could not render — try "Save image"');
     } finally {
       setBusy(null);
     }
@@ -82,15 +63,13 @@ export function ShareActions({ cardRef, score, address }) {
     if (!cardRef.current) return;
     setBusy('download');
     try {
-      const dataUrl = await renderToDataUrl();
-      const link = document.createElement('a');
-      link.download = `vibes-${address.replace(/\s+/g, '-').toLowerCase()}.png`;
-      link.href = dataUrl;
-      link.click();
+      const blob = await renderBlob();
+      if (!blob) throw new Error('render failed');
+      await downloadPng(blob);
       flash('Saved ↓');
     } catch (err) {
       console.error(err);
-      flash('Download failed — try a screenshot');
+      flash('Download failed — screenshot it instead');
     } finally {
       setBusy(null);
     }
@@ -100,7 +79,7 @@ export function ShareActions({ cardRef, score, address }) {
     setBusy('copy');
     try {
       await navigator.clipboard.writeText(window.location.href);
-      flash('Link copied');
+      flash('Link copied ✓');
     } catch {
       flash('Copy failed');
     } finally {
@@ -112,13 +91,13 @@ export function ShareActions({ cardRef, score, address }) {
     <>
       <div style={containerStyle}>
         <button onClick={handleShare} disabled={!!busy} style={primaryBtn}>
-          {busy === 'share' ? 'Preparing…' : 'Share ↗'}
+          {busy === 'share' ? 'Rendering…' : '↑ Share image'}
         </button>
         <button onClick={handleDownload} disabled={!!busy} style={secondaryBtn}>
-          {busy === 'download' ? 'Rendering…' : 'Save image'}
+          {busy === 'download' ? 'Rendering…' : '↓ Save PNG'}
         </button>
         <button onClick={handleCopyLink} disabled={!!busy} style={secondaryBtn}>
-          Copy link
+          {busy === 'copy' ? '…' : 'Copy link'}
         </button>
       </div>
       {toast && <div style={toastStyle}>{toast}</div>}
@@ -170,4 +149,5 @@ const toastStyle = {
   fontWeight: 500,
   boxShadow: '0 8px 24px rgba(0,0,0,0.2)',
   zIndex: 1000,
+  whiteSpace: 'nowrap',
 };

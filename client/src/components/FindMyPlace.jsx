@@ -168,9 +168,37 @@ function SkeletonCard() {
   );
 }
 
+function scoreCtaStyle(score) {
+  if (score == null) return {
+    background: 'linear-gradient(135deg, #0D9488 0%, #06B6D4 100%)',
+    color: '#fff',
+    boxShadow: '0 4px 16px rgba(13,148,136,0.45)',
+  };
+  if (score >= 80) return {
+    background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
+    color: '#fff',
+    boxShadow: '0 4px 16px rgba(16,185,129,0.4)',
+  };
+  if (score >= 60) return {
+    background: 'linear-gradient(135deg, #0D9488 0%, #34D399 100%)',
+    color: '#fff',
+    boxShadow: '0 4px 16px rgba(52,211,153,0.35)',
+  };
+  if (score >= 40) return {
+    background: 'linear-gradient(135deg, #B45309 0%, #F59E0B 100%)',
+    color: '#fff',
+    boxShadow: '0 4px 16px rgba(245,158,11,0.35)',
+  };
+  return {
+    background: 'linear-gradient(135deg, #DC2626 0%, #F87171 100%)',
+    color: '#fff',
+    boxShadow: '0 4px 16px rgba(239,68,68,0.35)',
+  };
+}
+
 function ListingCard({ listing, scoreData, scoreLoading, onScoreClick }) {
   const score = scoreData?.score;
-  const bStyle = scoreBadgeStyle(score);
+  const ctaStyle = scoreCtaStyle(score);
 
   return (
     <div style={s.card} className="fade-up">
@@ -192,18 +220,53 @@ function ListingCard({ listing, scoreData, scoreLoading, onScoreClick }) {
         <div style={s.cardMeta}>
           {listing.beds && <span style={s.metaPill}>{listing.beds}</span>}
           {listing.baths && <span style={s.metaPill}>{listing.baths}</span>}
-          <span style={{ ...s.metaPill, color: '#5EEAD4', borderColor: 'rgba(94,234,212,0.2)' }}>{listing.source}</span>
+          <span style={{ ...s.metaPill, color: '#5EEAD4', borderColor: 'rgba(94,234,212,0.2)' }}>
+            {listing.source}
+          </span>
         </div>
+        {listing.isSearch && (
+          <div style={{ fontSize: 11, opacity: 0.4, marginTop: 6 }}>
+            Filtered search — click ↗ for live results
+          </div>
+        )}
       </div>
-      <div style={s.cardFooter}>
+
+      {/* Vibe score CTA — full width, unmissable */}
+      <div style={{ padding: '0 12px 12px' }}>
         <button
           onClick={() => onScoreClick(listing.address)}
-          style={{ ...s.scoreBadge, ...bStyle, cursor: 'pointer', fontFamily: 'inherit', border: bStyle.border }}
+          style={{
+            ...ctaStyle,
+            width: '100%',
+            padding: '13px 16px',
+            borderRadius: '12px',
+            border: 'none',
+            cursor: 'pointer',
+            fontFamily: 'inherit',
+            fontWeight: '700',
+            fontSize: '14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            letterSpacing: '0.2px',
+            transition: 'transform 0.15s, box-shadow 0.15s',
+          }}
+          onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = ctaStyle.boxShadow?.replace('16px', '22px') || ''; }}
+          onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = ctaStyle.boxShadow || ''; }}
         >
-          {scoreLoading ? '…' : score != null ? `✦ ${score}/100` : 'Score →'}
+          {scoreLoading
+            ? <><span style={{ opacity: 0.8 }}>Checking vibes…</span></>
+            : score != null
+            ? <><span>✦ {score}/100</span><span style={{ opacity: 0.75 }}>— See full breakdown →</span></>
+            : <><span>✨ Check vibe score</span><span style={{ fontSize: 16 }}>→</span></>
+          }
         </button>
-        <a href="https://vryfid.com" target="_blank" rel="noreferrer" style={s.vryfidLink}>
-          VryfID ↗
+      </div>
+
+      <div style={{ ...s.cardFooter, paddingTop: 0, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <a href={listing.sourceUrl} target="_blank" rel="noreferrer" style={{ ...s.vryfidLink, fontSize: 12, opacity: 0.6 }}>
+          View on {listing.source} ↗
         </a>
       </div>
     </div>
@@ -572,13 +635,13 @@ const s = {
     fontWeight: '500',
   },
   select: {
-    height: '40px',
+    height: '48px',
     borderRadius: '10px',
     border: '1px solid rgba(255,255,255,0.11)',
     background: 'rgba(255,255,255,0.05)',
     color: '#ffffff',
     padding: '0 32px 0 12px',
-    fontSize: '14px',
+    fontSize: '16px', /* 16px prevents iOS auto-zoom on focus */
     fontFamily: 'inherit',
     width: '100%',
     outline: 'none',
@@ -597,18 +660,21 @@ const s = {
     gap: '8px',
   },
   chip: {
-    padding: '7px 16px',
+    padding: '10px 18px',
+    minHeight: '44px',
     borderRadius: '999px',
     border: '1px solid rgba(255,255,255,0.1)',
     background: 'rgba(255,255,255,0.05)',
     color: 'rgba(255,255,255,0.65)',
-    fontSize: '13px',
+    fontSize: '14px',
     fontWeight: '500',
     cursor: 'pointer',
     fontFamily: 'inherit',
     transition: 'all 0.14s',
     lineHeight: 1,
     whiteSpace: 'nowrap',
+    display: 'flex',
+    alignItems: 'center',
   },
   chipActive: {
     background: 'rgba(13,148,136,0.22)',

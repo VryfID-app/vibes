@@ -1,120 +1,242 @@
 const express = require('express');
-const Groq = require('groq-sdk');
-const { searchListings } = require('../services/serper');
+const fetch = require('node-fetch');
 
 const router = express.Router();
-const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const TAVILY_URL = 'https://api.tavily.com/search';
+const TIMEOUT_MS = 12000;
 
-// Fallback category URLs per neighborhood if Tavily returns nothing
-const CATEGORY_URLS = {
-  'FiDi':               'https://streeteasy.com/for-rent/financial-district',
-  'West Village':       'https://streeteasy.com/for-rent/west-village',
-  'East Village':       'https://streeteasy.com/for-rent/east-village',
-  'Lower East Side':    'https://streeteasy.com/for-rent/lower-east-side',
-  'SoHo':               'https://streeteasy.com/for-rent/soho',
-  'Tribeca':            'https://streeteasy.com/for-rent/tribeca',
-  'Chelsea':            'https://streeteasy.com/for-rent/chelsea',
-  'Midtown':            'https://streeteasy.com/for-rent/midtown',
-  'Murray Hill':        'https://streeteasy.com/for-rent/murray-hill',
-  'Upper East Side':    'https://streeteasy.com/for-rent/upper-east-side',
-  'Upper West Side':    'https://streeteasy.com/for-rent/upper-west-side',
-  'Harlem':             'https://streeteasy.com/for-rent/harlem',
-  'Washington Heights': 'https://streeteasy.com/for-rent/washington-heights',
-  'Downtown Brooklyn':  'https://streeteasy.com/for-rent/downtown-brooklyn',
-  'Williamsburg':       'https://streeteasy.com/for-rent/williamsburg',
-  'DUMBO':              'https://streeteasy.com/for-rent/dumbo',
-  'Park Slope':         'https://streeteasy.com/for-rent/park-slope',
-  'Cobble Hill':        'https://streeteasy.com/for-rent/cobble-hill',
-  'Brooklyn Heights':   'https://streeteasy.com/for-rent/brooklyn-heights',
-  'Bushwick':           'https://streeteasy.com/for-rent/bushwick',
-  'Crown Heights':      'https://streeteasy.com/for-rent/crown-heights',
-};
+// ── helpers ──────────────────────────────────────────────────────────────────
 
 function guessSource(url = '') {
-  if (url.includes('streeteasy'))   return 'StreetEasy';
-  if (url.includes('zillow'))       return 'Zillow';
-  if (url.includes('zumper'))       return 'Zumper';
+  if (url.includes('streeteasy'))    return 'StreetEasy';
+  if (url.includes('zumper'))        return 'Zumper';
   if (url.includes('apartments.com')) return 'Apartments.com';
-  if (url.includes('trulia'))       return 'Trulia';
-  if (url.includes('renthop'))      return 'RentHop';
+  if (url.includes('trulia'))        return 'Trulia';
+  if (url.includes('renthop'))       return 'RentHop';
+  if (url.includes('zillow'))        return 'Zillow';
+  if (url.includes('hotpads'))       return 'HotPads';
+  if (url.includes('realtor.com'))   return 'Realtor';
+  if (url.includes('compass'))       return 'Compass';
+  if (url.includes('elliman'))       return 'Douglas Elliman';
   return 'Listing';
 }
 
-async function fetchListingsForNeighborhood(neighborhood, bedrooms, bathrooms, rentMin, rentMax) {
-  // 1. Search Tavily for real listings
-  const results = await searchListings(neighborhood, bedrooms, rentMin, rentMax);
+// Higher score = more likely to be an individual apartment listing page
+function listingScore(url = '') {
+  // Individual listing page patterns
+  if (/zumper\.com\/apartments-for-rent\/p\d+/.test(url))   return 10;
+  if (/streeteasy\.com\/rental\/\d+/.test(url))              return 10;
+  if (/streeteasy\.com\/building\//.test(url))               return 8;
+  if (/renthop\.com\/listings\//.test(url))                  return 10;
+  if (/trulia\.com\/p\//.test(url))                          return 10;
+  if (/apartments\.com\/[^/]+\/[^/]+-\d{4,}/.test(url))     return 9;
+  if (/hotpads\.com\/[^/]+\/[^/]+-\d+/.test(url))           return 9;
+  if (/zillow\.com\/homedetails\//.test(url))                return 9;
+  if (/compass\.com\/listing\//.test(url))                   return 9;
+  if (/elliman\.com\//.test(url))                            return 7;
+  // Category / search result pages — still useful but lower priority
+  if (/zumper\.com/.test(url))       return 4;
+  if (/streeteasy\.com/.test(url))   return 4;
+  if (/apartments\.com/.test(url))   return 3;
+  return 1;
+}
 
-  // 2. Build context from search results (real URLs + snippets)
-  const context = results.slice(0, 5)
-    .map(r => `URL: ${r.link}\nTitle: ${r.title}\nInfo: ${r.snippet}`)
-    .join('\n---\n');
+function extractPrice(text = '') {
+  const m = text.match(/\$\s*([\d,]+)\s*(?:\/mo|\/month|per\s*month)?/i);
+  if (!m) return null;
+  const n = parseInt(m[1].replace(/,/g, ''), 10);
+  if (n < 500 || n > 30000) return null;
+  return `$${n.toLocaleString()}/mo`;
+}
 
-  const bedsLabel = { 'Studio': 'studio', '1BR': '1 bedroom', '2BR': '2 bedroom', '3BR+': '3+ bedroom' }[bedrooms] || '1 bedroom';
-  const budget    = rentMax && rentMax < 10000
-    ? `$${Number(rentMin || 0).toLocaleString()}–$${Number(rentMax).toLocaleString()}/month`
-    : 'market rate';
+function extractAddress(text = '', neighborhood = '') {
+  const m = text.match(
+    /\d+\s+(?:[NSEW]\s+)?[A-Z][a-zA-Z0-9 ]+(Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Drive|Dr|Place|Pl|Lane|Ln|Way|Court|Ct|Terrace|Ter|Parkway|Pkwy|Broadway)\.?/i
+  );
+  if (m) return m[0].trim() + ', New York, NY';
+  return null;
+}
 
-  const fallbackUrl = CATEGORY_URLS[neighborhood] || `https://streeteasy.com/for-rent/${neighborhood.toLowerCase().replace(/\s+/g, '-')}`;
+function extractBeds(text = '') {
+  if (/studio/i.test(text)) return 'Studio';
+  const m = text.match(/(\d+)\s*(?:bed(?:room)?|br|bd)/i);
+  if (m) return `${m[1]} bed`;
+  return null;
+}
 
-  // 3. Use Groq to extract structured listings from real search results
+// ── Tavily fetch ──────────────────────────────────────────────────────────────
+
+async function tavilySearch(query, maxResults = 5) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await groq.chat.completions.create({
-      model: 'llama-3.1-8b-instant',
-      messages: [
-        {
-          role: 'system',
-          content: 'You extract NYC apartment listing data from search results. Return ONLY a valid JSON array with exactly 2 objects. No markdown.',
-        },
-        {
-          role: 'user',
-          content: `Extract 2 NYC apartment listings for ${neighborhood} from these search results.
-Budget: ${budget}. Size: ${bedsLabel}.
-
-Rules:
-- Use the REAL URL from the search results for sourceUrl (prefer specific listing pages over category pages)
-- If a snippet mentions a specific address and price, use them
-- If no specific address is found, generate a realistic street address for ${neighborhood}
-- Price must fit within the budget range
-- Infer "source" from the URL domain (streeteasy.com → StreetEasy, zillow.com → Zillow, etc.)
-
-Return exactly:
-[{"address":"123 W 4th St, New York, NY 10012","price":"$3,200/mo","beds":"1bd","baths":"1ba","sourceUrl":"https://streeteasy.com/...","source":"StreetEasy"},{"address":"...","price":"...","beds":"...","baths":"...","sourceUrl":"...","source":"..."}]
-
-Search results (use these real URLs):
-${context || 'No results — generate realistic listings for ' + neighborhood}`,
-        },
-      ],
-      temperature: 0.15,
-      max_tokens: 500,
+    const res = await fetch(TAVILY_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        api_key: process.env.TAVILY_API_KEY,
+        query,
+        max_results: maxResults,
+        include_answer: false,
+        include_raw_content: false,
+      }),
+      signal: controller.signal,
     });
-
-    const text  = response.choices[0]?.message?.content || '';
-    const match = text.match(/\[[\s\S]*?\]/);
-    if (!match) throw new Error('No JSON found');
-
-    const parsed = JSON.parse(match[0]);
-    return parsed.slice(0, 2).map(l => ({
-      address:   l.address   || `${neighborhood}, New York, NY`,
-      price:     l.price     || '$3,000/mo',
-      beds:      l.beds      || null,
-      baths:     l.baths     || bathrooms || null,
-      imageUrl:  null,
-      sourceUrl: l.sourceUrl || fallbackUrl,
-      source:    l.source    || guessSource(l.sourceUrl || ''),
+    if (!res.ok) return [];
+    const data = await res.json();
+    return (data.results || []).map(r => ({
+      title:   r.title   || '',
+      snippet: r.content || '',
+      link:    r.url     || '',
     }));
   } catch {
-    // Hard fallback: return one listing pointing to the real StreetEasy search page
-    return [{
-      address:   `${neighborhood}, New York, NY`,
-      price:     rentMax && rentMax < 10000 ? `$${Math.round(rentMax * 0.88).toLocaleString()}/mo` : '$3,000/mo',
-      beds:      bedrooms === 'Studio' ? 'Studio' : bedrooms === '1BR' ? '1bd' : bedrooms === '2BR' ? '2bd' : '3bd+',
-      baths:     bathrooms || '1ba',
-      imageUrl:  null,
-      sourceUrl: fallbackUrl,
-      source:    'StreetEasy',
-    }];
+    return [];
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+// ── Fallback: real filtered search URLs ──────────────────────────────────────
+
+const SE_SLUGS = {
+  'FiDi':'financial-district','West Village':'west-village','East Village':'east-village',
+  'Lower East Side':'lower-east-side','SoHo':'soho','Tribeca':'tribeca',
+  'Chelsea':'chelsea','Midtown':'midtown','Murray Hill':'murray-hill',
+  'Upper East Side':'upper-east-side','Upper West Side':'upper-west-side',
+  'Harlem':'harlem','Washington Heights':'washington-heights',
+  'Downtown Brooklyn':'downtown-brooklyn','Williamsburg':'williamsburg',
+  'DUMBO':'dumbo','Park Slope':'park-slope','Cobble Hill':'cobble-hill',
+  'Brooklyn Heights':'brooklyn-heights','Bushwick':'bushwick','Crown Heights':'crown-heights',
+};
+const ZP_SLUGS = {
+  'FiDi':'financial-district-new-york-ny','West Village':'west-village-new-york-ny',
+  'East Village':'east-village-new-york-ny','Lower East Side':'lower-east-side-new-york-ny',
+  'SoHo':'soho-new-york-ny','Tribeca':'tribeca-new-york-ny','Chelsea':'chelsea-new-york-ny',
+  'Midtown':'midtown-new-york-ny','Murray Hill':'murray-hill-new-york-ny',
+  'Upper East Side':'upper-east-side-new-york-ny','Upper West Side':'upper-west-side-new-york-ny',
+  'Harlem':'harlem-new-york-ny','Washington Heights':'washington-heights-new-york-ny',
+  'Downtown Brooklyn':'downtown-brooklyn-brooklyn-ny','Williamsburg':'williamsburg-brooklyn-ny',
+  'DUMBO':'dumbo-brooklyn-ny','Park Slope':'park-slope-brooklyn-ny',
+  'Cobble Hill':'cobble-hill-brooklyn-ny','Brooklyn Heights':'brooklyn-heights-brooklyn-ny',
+  'Bushwick':'bushwick-brooklyn-ny','Crown Heights':'crown-heights-brooklyn-ny',
+};
+const SE_BEDS = { 'Studio':'0','1BR':'1','2BR':'2','3BR+':'3' };
+const ZP_BEDS = { 'Studio':'0','1BR':'1','2BR':'2','3BR+':'3' };
+
+function toSlug(n) { return n.toLowerCase().replace(/\s+/g,'-').replace(/[^a-z0-9-]/g,''); }
+
+function buildSEUrl(neighborhood, bedrooms, rentMin, rentMax) {
+  const slug = SE_SLUGS[neighborhood] || toSlug(neighborhood);
+  const p = new URLSearchParams();
+  const b = SE_BEDS[bedrooms]; if (b !== undefined) p.set('beds', b);
+  // StreetEasy uses price=MIN%2CMAX (comma-separated, not separate params)
+  const lo = rentMin && Number(rentMin) > 0 ? Number(rentMin) : 0;
+  const hi = rentMax && Number(rentMax) < 10000 ? Number(rentMax) : 0;
+  if (lo || hi) p.set('price', `${lo || ''},${hi || ''}`);
+  const qs = p.toString();
+  return `https://streeteasy.com/for-rent/${slug}${qs ? '?' + qs : ''}`;
+}
+
+function buildZPUrl(neighborhood, bedrooms, rentMin, rentMax) {
+  const slug = ZP_SLUGS[neighborhood] || `${toSlug(neighborhood)}-new-york-ny`;
+  const p = new URLSearchParams();
+  const b = ZP_BEDS[bedrooms]; if (b !== undefined) p.set('beds', b);
+  if (rentMax && Number(rentMax) < 10000) p.set('price_max', String(rentMax));
+  const qs = p.toString();
+  return `https://www.zumper.com/apartments-for-rent/${slug}${qs ? '?' + qs : ''}`;
+}
+
+function buildAPTUrl(neighborhood, bedrooms, rentMax) {
+  const slug = toSlug(neighborhood);
+  const bedsMap = { 'Studio':'studio','1BR':'1-bedroom','2BR':'2-bedroom','3BR+':'3-bedroom' };
+  const bedsPath = bedsMap[bedrooms] || '1-bedroom';
+  const priceParam = rentMax && Number(rentMax) < 10000 ? `?max_price=${rentMax}` : '';
+  return `https://www.apartments.com/${slug}-new-york-ny/${bedsPath}/${priceParam}`;
+}
+
+function priceLabel(rentMin, rentMax) {
+  const lo = rentMin && Number(rentMin) > 0 ? `$${Number(rentMin).toLocaleString()}` : null;
+  const hi = rentMax && Number(rentMax) < 10000 ? `$${Number(rentMax).toLocaleString()}` : null;
+  if (lo && hi) return `${lo}–${hi}/mo`;
+  if (hi) return `up to ${hi}/mo`;
+  return null;
+}
+
+// ── Main fetch ────────────────────────────────────────────────────────────────
+
+async function fetchListingsForNeighborhood(neighborhood, bedrooms, bathrooms, rentMin, rentMax) {
+  const bedsWord = { 'Studio':'studio','1BR':'1 bedroom','2BR':'2 bedroom','3BR+':'3+ bedroom' }[bedrooms] || '1 bedroom';
+  const budgetStr = rentMax && Number(rentMax) < 10000 ? ` under $${Number(rentMax).toLocaleString()}` : '';
+
+  // Two parallel searches: one broad, one targeting listing-detail pages
+  const [broad, targeted] = await Promise.all([
+    tavilySearch(
+      `${neighborhood} New York City apartments for rent ${bedsWord}${budgetStr} 2025`,
+      6
+    ),
+    tavilySearch(
+      `${neighborhood} NYC ${bedsWord} apartment for rent${budgetStr} site:zumper.com OR site:streeteasy.com OR site:apartments.com OR site:renthop.com OR site:trulia.com`,
+      6
+    ),
+  ]);
+
+  const all = [...broad, ...targeted];
+
+  // Deduplicate by link, score each
+  const seen = new Set();
+  const unique = [];
+  for (const r of all) {
+    if (!r.link || seen.has(r.link)) continue;
+    seen.add(r.link);
+    unique.push({ ...r, _score: listingScore(r.link) });
+  }
+
+  // Sort: individual listing pages first
+  unique.sort((a, b) => b._score - a._score);
+
+  // Pick top 2, one per domain
+  const usedDomains = new Set();
+  const picks = [];
+  for (const r of unique) {
+    if (picks.length >= 2) break;
+    const domain = (new URL(r.link)).hostname.replace('www.', '');
+    if (usedDomains.has(domain)) continue;
+    usedDomains.add(domain);
+    picks.push(r);
+  }
+
+  // If Tavily returned nothing useful, fall back to filtered search URLs (always valid)
+  if (picks.length === 0) {
+    const fallbackPrice = priceLabel(rentMin, rentMax);
+    const bedsDisplay = { 'Studio':'Studio','1BR':'1 bed','2BR':'2 bed','3BR+':'3+ bed' }[bedrooms] || '1 bed';
+    return [
+      { address:`${neighborhood}, New York, NY`, price: fallbackPrice, beds: bedsDisplay, baths: bathrooms || null, imageUrl: null, sourceUrl: buildSEUrl(neighborhood, bedrooms, rentMin, rentMax), source: 'StreetEasy', isSearch: true },
+      { address:`${neighborhood}, New York, NY`, price: fallbackPrice, beds: bedsDisplay, baths: bathrooms || null, imageUrl: null, sourceUrl: buildZPUrl(neighborhood, bedrooms, rentMin, rentMax), source: 'Zumper', isSearch: true },
+      { address:`${neighborhood}, New York, NY`, price: fallbackPrice, beds: bedsDisplay, baths: bathrooms || null, imageUrl: null, sourceUrl: buildAPTUrl(neighborhood, bedrooms, rentMax), source: 'Apartments.com', isSearch: true },
+    ];
+  }
+
+  // Extract structured data from picks
+  const fallbackPrice = priceLabel(rentMin, rentMax);
+  return picks.map(r => {
+    const combinedText = `${r.title} ${r.snippet}`;
+    const price   = extractPrice(combinedText) || fallbackPrice;
+    const address = extractAddress(combinedText, neighborhood) || `${neighborhood}, New York, NY`;
+    const beds    = extractBeds(combinedText) || ({ 'Studio':'Studio','1BR':'1 bed','2BR':'2 bed','3BR+':'3+ bed' }[bedrooms] || null);
+    return {
+      address,
+      price,
+      beds,
+      baths:     bathrooms || null,
+      imageUrl:  null,
+      sourceUrl: r.link,
+      source:    guessSource(r.link),
+      isSearch:  r._score < 7,
+    };
+  });
+}
+
+// ── Route ─────────────────────────────────────────────────────────────────────
 
 router.post('/listings', async (req, res) => {
   try {
@@ -128,10 +250,9 @@ router.post('/listings', async (req, res) => {
     } = preferences;
 
     const targets = neighborhoods.length
-      ? neighborhoods.slice(0, 5)   // cap at 5 to avoid Tavily rate limits
+      ? neighborhoods.slice(0, 4)
       : ['West Village', 'East Village'];
 
-    // Fetch in parallel
     const nested = await Promise.all(
       targets.map(n => fetchListingsForNeighborhood(n, bedrooms, bathrooms, rentMin, rentMax))
     );

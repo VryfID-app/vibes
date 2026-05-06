@@ -35,9 +35,8 @@ export default function NightlifeList({ spots, userAddress, embedded }) {
             <button
               key={i}
               style={styles.row}
+              className="tap-row"
               onClick={() => setSelected(spot)}
-              onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(255, 107, 91, 0.06)'; }}
-              onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
             >
               <div style={styles.info}>
                 <div style={styles.name}>{spot.name}</div>
@@ -84,7 +83,8 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: '12px',
-    padding: '12px 14px',
+    padding: '14px',
+    minHeight: '52px',
     borderRadius: '10px',
     cursor: 'pointer',
     textAlign: 'left',
