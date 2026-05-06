@@ -26,6 +26,7 @@ export default function App() {
   const [rentalError, setRentalError] = useState('');
   const abortRef = useRef(null);
   const [activeTab, setActiveTab] = useState('score'); // 'score' | 'find'
+  const scoreHintRef = useRef(null); // score pre-computed in FindMyPlace
 
   function switchTab(tab) {
     if (tab === activeTab) return;
@@ -89,8 +90,9 @@ export default function App() {
     }
   }
 
-  async function handleSearch(input) {
+  async function handleSearch(input, scoreHint = null) {
     window.scrollTo({ top: 0, behavior: 'instant' });
+    scoreHintRef.current = scoreHint;
     // Cancel any in-flight request
     if (abortRef.current) abortRef.current.abort();
 
@@ -178,12 +180,16 @@ export default function App() {
         setPhase('streaming');
         setSummaryText((prev) => prev + event.text);
         break;
-      case 'report':
-        setReport(event.data);
+      case 'report': {
+        const hint = scoreHintRef.current;
+        const data = hint != null ? { ...event.data, vibeScore: hint } : event.data;
+        scoreHintRef.current = null;
+        setReport(data);
         setReportId(event.id);
         setPhase('done');
-        window.history.replaceState({}, '', buildShareUrl(event.id, address, event.data));
+        window.history.replaceState({}, '', buildShareUrl(event.id, address, data));
         break;
+      }
       case 'error':
         setPhase('error');
         setErrorMsg(event.message);
@@ -287,7 +293,7 @@ export default function App() {
         </div>
 
         {/* Find My Place mode */}
-        {activeTab === 'find' && <FindMyPlace onScoreClick={(addr) => { setActiveTab('score'); handleSearch(addr); }} />}
+        {activeTab === 'find' && <FindMyPlace onScoreClick={(addr, scoreData) => { setActiveTab('score'); handleSearch(addr, scoreData?.score ?? null); }} />}
 
         {/* Score an Address mode */}
         {activeTab === 'score' && <>

@@ -234,7 +234,7 @@ function ListingCard({ listing, scoreData, scoreLoading, onScoreClick }) {
       {/* Vibe score CTA — full width, unmissable */}
       <div style={{ padding: '0 12px 12px' }}>
         <button
-          onClick={() => onScoreClick(listing.address)}
+          onClick={() => onScoreClick(listing.address, scoreData)}
           style={{
             ...ctaStyle,
             width: '100%',
