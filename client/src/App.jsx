@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import SearchBar from './components/SearchBar';
 import VibesReport from './components/VibesReport';
-import SkeletonCards from './components/SkeletonCards';
+import VibesLoader from './components/VibesLoader';
 import FindMyPlace from './components/FindMyPlace';
 import NYCBackground from './components/NYCBackground';
 import { encodeSharePayload, decodeSharePayload } from './utils/sharePayload';
@@ -296,8 +296,8 @@ export default function App() {
           </div>
         )}
 
-        {/* Status message */}
-        {(phase === 'loading' || phase === 'streaming') && (
+        {/* Status message — only shown during streaming (loader handles loading phase) */}
+        {phase === 'streaming' && statusMessage && (
           <p style={styles.status}>{statusMessage}</p>
         )}
 
@@ -318,7 +318,7 @@ export default function App() {
         )}
 
         {/* Skeleton loading */}
-        {showSkeleton && <SkeletonCards />}
+        {showSkeleton && <VibesLoader statusMessage={statusMessage} />}
 
         {/* Report (streaming or done) */}
         {(showStreaming || showReport) && (
