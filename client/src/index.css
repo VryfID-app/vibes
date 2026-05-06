@@ -95,6 +95,9 @@ body {
   min-height: 100vh;
   background: #07051A;
   background-attachment: fixed;
+  /* Prevent iOS rubber-band from revealing off-screen capture elements */
+  overscroll-behavior: none;
+  overflow-x: hidden;
 }
 
 /* Palm silhouette decorations */

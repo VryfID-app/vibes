@@ -205,15 +205,18 @@ const wrap = {
   flexDirection: 'column',
   alignItems: 'center',
   gap: '20px',
-  paddingTop: '12px',
+  paddingTop: '16px',
+  paddingBottom: '8px',
 };
 const scene = {
   width: '100%',
   maxWidth: '480px',
   position: 'relative',
-  borderRadius: '20px',
+  borderRadius: '16px',
   overflow: 'hidden',
   boxShadow: '0 0 60px rgba(13,148,136,0.08), 0 2px 8px rgba(0,0,0,0.4)',
+  // Ensure a minimum height so the skyline always has visual weight on mobile
+  minHeight: '160px',
 };
 const starsSvg = {
   position: 'absolute',
@@ -243,12 +246,14 @@ const stagePill = {
   background: 'rgba(13,148,136,0.12)',
   border: '1px solid rgba(13,148,136,0.25)',
   borderRadius: '999px',
-  padding: '10px 20px',
+  padding: '12px 20px',
   animation: 'stageIn 0.3s ease both',
+  maxWidth: '90vw',
+  boxSizing: 'border-box',
 };
 const pulseDot = {
-  width: '7px',
-  height: '7px',
+  width: '8px',
+  height: '8px',
   borderRadius: '50%',
   background: '#10B981',
   flexShrink: 0,
@@ -261,7 +266,8 @@ const stageText = {
   color: 'rgba(255,255,255,0.8)',
   fontStyle: 'italic',
   fontFamily: "'Playfair Display', Georgia, serif",
-  whiteSpace: 'nowrap',
+  whiteSpace: 'normal',
+  lineHeight: 1.3,
 };
 const dotsRow = {
   display: 'flex',

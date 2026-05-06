@@ -5,8 +5,6 @@ import { ShareActions } from './ShareActions';
 const NATIVE_W = 1080; // matches VibesShareCardD
 
 export function VibesShareSection({ cardRef: externalRef, ...props }) {
-  // The capture ref always points to a hidden full-resolution (1080px) card.
-  // html-to-image captures at native size — no CSS transform scaling needed.
   const hiddenRef = useRef(null);
   const captureRef = externalRef || hiddenRef;
 
@@ -31,21 +29,24 @@ export function VibesShareSection({ cardRef: externalRef, ...props }) {
   }, []);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, padding: '16px 16px 28px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 0, padding: '16px 16px 28px', width: '100%' }}>
       {/*
-        Hidden full-resolution card (1080×1920, scale=1, no transform).
-        Positioned way off-screen so it's in the DOM and renderable
-        but never visible. This is what html-to-image captures.
+        Hidden full-resolution card (1080×1920, scale=1, no CSS transform).
+        position:fixed + 0×0 + overflow:hidden keeps it out of document flow
+        so iOS Safari never triggers horizontal scroll, but the element
+        is still fully in the DOM so html-to-image can capture it.
       */}
       <div
         aria-hidden="true"
         style={{
           position: 'fixed',
           top: 0,
-          left: '-1200px',
-          width: `${NATIVE_W}px`,
+          left: 0,
+          width: 0,
+          height: 0,
+          overflow: 'hidden',
           pointerEvents: 'none',
-          zIndex: -1,
+          zIndex: -9999,
         }}
       >
         <VibesShareCardD
@@ -56,7 +57,7 @@ export function VibesShareSection({ cardRef: externalRef, ...props }) {
         />
       </div>
 
-      {/* Visible scaled-down card for display only (no ref) */}
+      {/* Visible scaled-down card for display */}
       <VibesShareCardD displayWidth={width} shareUrl={shareUrl} {...props} />
 
       <ShareActions cardRef={captureRef} score={props.score} address={props.address} />
